@@ -79,6 +79,11 @@ def download_report(
     )
 
 
+@router.delete("", status_code=204)
+def delete_all_statements(session: SessionDep, uploads_dir: UploadsDirDep) -> None:
+    ingest.delete_all_statements(session, uploads_dir)
+
+
 @router.delete("/{statement_id}", status_code=204)
 def delete_statement(statement_id: int, session: SessionDep, uploads_dir: UploadsDirDep) -> None:
     ingest.delete_statement(session, uploads_dir, _get_statement(session, statement_id))

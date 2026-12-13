@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { deleteStatement, retryStatement, uploadStatement } from '../api.js'
+import { deleteAllStatements, deleteStatement, retryStatement, uploadStatement } from '../api.js'
 import { formatAccount, formatPeriod } from '../format.js'
 import Diagnosis from './Diagnosis.jsx'
 import Icon from './Icon.jsx'
@@ -55,6 +55,16 @@ export default function Statements({ statements, accountsById, onChanged }) {
     }
   }
 
+  function handleClear() {
+    const count = statements.length
+    const confirmed = window.confirm(
+      `Delete ${count === 1 ? 'the only statement' : `all ${count} statements`} and everything ` +
+        'read from them? This cannot be undone. The PDF files you added them from are not ' +
+        'deleted, and the categories you chose are remembered.',
+    )
+    if (confirmed) run([{ label: 'Clear all', action: deleteAllStatements }])
+  }
+
   const retry = ({ id, filename }) =>
     run([{ label: filename, action: () => retryStatement(id) }])
 
@@ -88,7 +98,14 @@ export default function Statements({ statements, accountsById, onChanged }) {
         </p>
       ))}
       <section className="card">
-        <h2>Added statements</h2>
+        <div className="card-header">
+          <h2>Added statements</h2>
+          {statements.length > 0 && (
+            <button className="danger" disabled={busy} onClick={handleClear}>
+              Clear all
+            </button>
+          )}
+        </div>
         <Table
           empty="No statements yet."
           headings={['File', 'Account', 'Period', 'Status', 'Actions']}

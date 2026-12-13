@@ -109,6 +109,26 @@ def test_delete_removes_transactions_and_file(client, upload, tmp_path):
     assert list((tmp_path / "uploads").iterdir()) == []
 
 
+def test_delete_all_keeps_only_the_chosen_categories(client, upload, tmp_path):
+    november = checking_pdf(2026, 11, 0, ITEMS)
+    upload(checking_pdf(2026, 10, 0, ITEMS))
+    upload(november)
+    [chosen, *_] = client.get("/api/dashboard").json()["transactions"]
+    client.put(f"/api/transactions/{chosen['id']}/category", json={"category": "Pets"})
+
+    assert client.delete("/api/statements").status_code == 204
+    assert client.get("/api/statements").json() == []
+    assert client.get("/api/accounts").json() == []
+    assert client.get("/api/dashboard").json()["transactions"] == []
+    assert client.get("/api/investments").json()["holdings"] == []
+    assert list((tmp_path / "uploads").iterdir()) == []
+
+    # The same file can be added again, and the choice still applies.
+    assert upload(november).status_code == 201
+    again = client.get("/api/dashboard").json()["transactions"]
+    assert {t["category"] for t in again if t["description"] == chosen["description"]} == {"Pets"}
+
+
 def test_requests_for_other_hosts_are_refused(client):
     assert client.get("/api/accounts", headers={"host": "evil.example"}).status_code == 400
 

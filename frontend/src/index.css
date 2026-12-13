@@ -1,64 +1,42 @@
 :root {
+  /* Follows the computer, unless the user chose a theme. light-dark() picks by this. */
   color-scheme: light dark;
-  --page: #f5f6f8;
-  --surface: #ffffff;
-  --border: rgba(16, 24, 40, 0.1);
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --text-primary: #161b26;
-  --text-secondary: #5b6474;
-  --accent: #1f4fd8;
-  --accent-soft: #e9eefc;
-  --on-accent: #ffffff;
-  --grid: #e8eaee;
-  --axis: #c4c9d2;
-  --hover: rgba(16, 24, 40, 0.04);
+  --page: light-dark(#f5f6f8, #0e1015);
+  --surface: light-dark(#ffffff, #171a21);
+  --border: light-dark(rgba(16, 24, 40, 0.1), rgba(255, 255, 255, 0.09));
+  --shadow: 0 1px 2px light-dark(rgba(16, 24, 40, 0.05), transparent);
+  --text-primary: light-dark(#161b26, #eceef2);
+  --text-secondary: light-dark(#5b6474, #9ba3b1);
+  --accent: light-dark(#1f4fd8, #8fb0ff);
+  --accent-soft: light-dark(#e9eefc, #1e2a47);
+  --on-accent: light-dark(#ffffff, #0e1015);
+  --grid: light-dark(#e8eaee, #2a2f39);
+  --axis: light-dark(#c4c9d2, #454c59);
+  --hover: light-dark(rgba(16, 24, 40, 0.04), rgba(255, 255, 255, 0.05));
   /* Colors that mean a state. Text in them always has a sign, a label or an icon too. */
-  --good: #006c10;
-  --good-soft: #e5f4e7;
-  --bad: #b42323;
-  --bad-soft: #fcebea;
-  --warning: #805000;
-  --warning-soft: #fff4dc;
-  --series-1: #257de0;
-  --series-2: #f47230;
-  --series-3: #00b894;
-  --series-4: #f2a600;
-  --series-5: #ee7fac;
-  --series-6: #008a17;
-  --series-7: #6a4ce2;
-  --series-8: #ec4647;
+  --good: light-dark(#006c10, #53c556);
+  --good-soft: light-dark(#e5f4e7, #16301a);
+  --bad: light-dark(#b42323, #ff8a80);
+  --bad-soft: light-dark(#fcebea, #3a1c1c);
+  --warning: light-dark(#805000, #f5c04e);
+  --warning-soft: light-dark(#fff4dc, #35290f);
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
+  --series-6: light-dark(#008a17, #0aac23);
+  --series-7: light-dark(#6a4ce2, #9887ef);
+  --series-8: light-dark(#ec4647, #eb6263);
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #0e1015;
-    --surface: #171a21;
-    --border: rgba(255, 255, 255, 0.09);
-    --shadow: none;
-    --text-primary: #eceef2;
-    --text-secondary: #9ba3b1;
-    --accent: #8fb0ff;
-    --accent-soft: #1e2a47;
-    --on-accent: #0e1015;
-    --grid: #2a2f39;
-    --axis: #454c59;
-    --hover: rgba(255, 255, 255, 0.05);
-    --good: #53c556;
-    --good-soft: #16301a;
-    --bad: #ff8a80;
-    --bad-soft: #3a1c1c;
-    --warning: #f5c04e;
-    --warning-soft: #35290f;
-    --series-1: #338ced;
-    --series-2: #e76624;
-    --series-3: #00a888;
-    --series-4: #d28e05;
-    --series-5: #e24d8b;
-    --series-6: #0aac23;
-    --series-7: #9887ef;
-    --series-8: #eb6263;
-  }
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }
 
 * {
@@ -149,8 +127,18 @@ body {
   text-align: center;
 }
 
-.sidebar-note {
+.theme-switch {
+  align-self: start;
   margin: auto 8px 0;
+}
+
+.theme-switch button {
+  display: grid;
+  padding: 5px 10px;
+}
+
+.sidebar-note {
+  margin: 0 8px;
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -211,6 +199,7 @@ h2 {
 
 .card-header {
   display: flex;
+  align-items: start;
   justify-content: space-between;
 }
 
@@ -246,6 +235,10 @@ button,
 select,
 .button {
   cursor: pointer;
+}
+
+button.danger {
+  color: var(--bad);
 }
 
 button:hover:not(:disabled),
@@ -804,6 +797,13 @@ th {
   .sidebar nav .icon,
   .sidebar-note {
     display: none;
+  }
+
+  .theme-switch {
+    position: absolute;
+    top: 9px;
+    right: 16px;
+    margin: 0;
   }
 
   main {

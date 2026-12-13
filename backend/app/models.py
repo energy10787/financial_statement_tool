@@ -54,6 +54,13 @@ class MerchantCategory(SQLModel, table=True):
     category: str
 
 
+class Setting(SQLModel, table=True):
+    """A preference of the user, such as the theme."""
+
+    name: str = Field(primary_key=True)
+    value: str
+
+
 class AssetKind(StrEnum):
     CASH = "cash"
     FUND = "fund"

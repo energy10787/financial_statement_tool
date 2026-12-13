@@ -5,7 +5,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import SQLModel, create_engine
 
-from app.routers import categories, dashboard, investments, statements
+from app.routers import categories, dashboard, investments, statements, theme
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
@@ -26,6 +26,7 @@ def create_app(data_dir: Path = DEFAULT_DATA_DIR, web_dir: Path | None = None) -
     app.include_router(dashboard.router)
     app.include_router(categories.router)
     app.include_router(investments.router)
+    app.include_router(theme.router)
     if web_dir:
         app.mount("/", StaticFiles(directory=web_dir, html=True))
     return app

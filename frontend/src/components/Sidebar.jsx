@@ -1,4 +1,5 @@
 import Icon from './Icon.jsx'
+import ThemeSwitch from './ThemeSwitch.jsx'
 
 export default function Sidebar({ pages, current }) {
   return (
@@ -22,6 +23,7 @@ export default function Sidebar({ pages, current }) {
           </a>
         ))}
       </nav>
+      <ThemeSwitch />
       <p className="sidebar-note">Your statements stay on this computer.</p>
     </aside>
   )

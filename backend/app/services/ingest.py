@@ -92,6 +92,16 @@ def delete_statement(session: Session, uploads_dir: Path, statement: Statement) 
     path.unlink(missing_ok=True)
 
 
+def delete_all_statements(session: Session, uploads_dir: Path) -> None:
+    """Delete every statement. Categories chosen for merchants are kept for new ones."""
+    paths = [pdf_path(uploads_dir, item) for item in session.exec(select(Statement))]
+    for table in (*RESULT_TABLES, Statement, Account):
+        session.exec(delete(table))
+    session.commit()
+    for path in paths:
+        path.unlink(missing_ok=True)
+
+
 def _delete_unused_accounts(session: Session) -> None:
     """Remove accounts that no statement belongs to, so they leave the account filter."""
     session.flush()

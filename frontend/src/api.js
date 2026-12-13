@@ -27,6 +27,13 @@ export const setCategory = (transactionId, category) =>
     body: JSON.stringify({ category }),
   })
 
+export const setTheme = (theme) =>
+  request('/theme', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ theme }),
+  })
+
 export const getInvestments = (accountId) =>
   request(`/investments${accountId ? `?account_id=${accountId}` : ''}`)
 
@@ -39,4 +46,5 @@ export function uploadStatement(file) {
 export const retryStatement = (id) => request(`/statements/${id}/parse`, { method: 'POST' })
 export const getDiagnosis = (id) => request(`/statements/${id}/diagnosis`)
 export const reportUrl = (id) => `/api/statements/${id}/report`
+export const deleteAllStatements = () => request('/statements', { method: 'DELETE' })
 export const deleteStatement = (id) => request(`/statements/${id}`, { method: 'DELETE' })
