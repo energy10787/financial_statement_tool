@@ -1,0 +1,35 @@
+name: Windows app
+
+# Windows apps can only be built on Windows. Start this from the Actions tab.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pipx install uv
+      - name: Build the web app
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Test the backend
+        working-directory: backend
+        run: uv run --python 3.13 pytest -q
+      - name: Package the app
+        run: uv run --project backend --python 3.13 --group package pyinstaller --noconfirm packaging/budget.spec
+      - name: Check the packaged app
+        working-directory: backend
+        run: uv run --python 3.13 python ../packaging/check_app.py "../dist/Budget Dashboard.exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Budget Dashboard for Windows
+          path: dist/Budget Dashboard.exe
+          if-no-files-found: error

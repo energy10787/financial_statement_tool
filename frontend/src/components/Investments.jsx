@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getInvestments } from '../api.js'
 import { formatAccount, formatFullDate, formatMoney, formatPrice, formatQuantity } from '../format.js'
+import BalanceChart from './BalanceChart.jsx'
 
 const KINDS = { cash: 'Cash', fund: 'Fund', etf: 'ETF', stock: 'Stock', other: 'Other' }
 
@@ -60,6 +61,17 @@ export default function Investments({ accountsById, refreshCount }) {
           and the gain.
         </p>
       )}
+      <section className="card">
+        <h2>Balance over time</h2>
+        <BalanceChart
+          history={data.history}
+          accounts={data.accounts.map((account) => ({
+            id: account.account_id,
+            name: accountName(account.account_id),
+          }))}
+          selectedId={accountId}
+        />
+      </section>
       <section className="card">
         <h2>Accounts</h2>
         <Table

@@ -243,3 +243,28 @@ def test_fidelity_sale():
     [brokerage] = read(FIDELITY_COVER + page)
     assert ("11-04", "Sell", "ACME", -1, 6500) in traded(brokerage)
     assert brokerage.warnings == []
+
+
+def test_fidelity_shares_moved_from_another_account_are_not_money():
+    page = brokerage_page(core="$72.00").replace(
+        "Core Fund Activity\n",
+        """Exchanges In
+Date    Security Name   CUSIP       Description                                       Amount
+11/12                   Transferred From X22-222222                                   $100.00
+Total Exchanges In                                                                    $100.00
+Transfers Between Fidelity Accounts
+Settlement              Symbol/     Transaction
+Date    Security Name   CUSIP       Description        Quantity   Price       Cost    Amount
+11/12   ACME INC        00000A101   Transferred From   3.000      $70.0000    -       -
+        VALUE OF TRANSACTION $210.00
+Total Transfers Between Fidelity Accounts                                             -
+Core Fund Activity
+""",
+        1,
+    )
+    [brokerage] = read(FIDELITY_COVER + page)
+
+    assert brokerage.warnings == []
+    assert ("11-12", "Transfer in", "ACME", 3, 0) in traded(brokerage)
+    moved = [(t.amount_cents, t.category) for t in brokerage.transactions if t.date.day == 12]
+    assert moved == [(10000, "Transfer")]

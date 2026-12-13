@@ -19,6 +19,8 @@ function localDate(isoDate) {
   return new Date(year, month - 1, day)
 }
 
+export const toTime = (isoDate) => localDate(isoDate).getTime()
+
 export const formatDate = (isoDate) =>
   localDate(isoDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 export const formatFullDate = (isoDate) =>

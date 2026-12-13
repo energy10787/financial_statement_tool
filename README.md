@@ -20,6 +20,20 @@ To try it with made-up statements, create some and upload them from `sample_stat
 cd backend && uv run python -m app.demo
 ```
 
+## Windows app
+
+On GitHub, open **Actions > Windows app > Run workflow**. It builds `Budget Dashboard.exe`,
+tests it on Windows, and offers it as a download on the page of the finished run. It needs no
+installation, and contains no statements. The app keeps its own in
+`%LOCALAPPDATA%\Budget Dashboard`, so replacing the `.exe` with a newer one keeps the data.
+
+Windows warns about apps from unknown publishers, because the app is not signed. Choose
+**More info > Run anyway**.
+
+`backend/app/desktop.py` runs the dashboard in a window, and `packaging/` turns it into one
+file. A Windows app can only be built on Windows, but the same steps on a Mac make a
+Mac version, which is useful for testing.
+
 ## How a statement becomes a dashboard
 
 1. `backend/app/services/pdf.py` extracts the words of each page and their positions.
@@ -53,7 +67,8 @@ account per PDF. Scanned PDFs have no text, so they are not supported.
 
 For investment accounts, only deposits, withdrawals, card purchases and income that was not
 reinvested count in the budget, because buying shares is not spending. Holdings and trades
-are on the Investments page, which shows each account as of its latest statement.
+are on the Investments page, which shows each account as of its latest statement. Its chart
+has a point for every statement, so more statements make it more detailed.
 
 ## When a statement is read wrong
 

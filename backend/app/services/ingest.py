@@ -69,6 +69,12 @@ def parse_statement(session: Session, uploads_dir: Path, statement: Statement) -
         else:
             _store_results(session, statement, parsed)
             session.flush()
+            if copied := _find_copied(session, statement):
+                _clear_results(
+                    session, statement, StatementStatus.NEEDS_REVIEW,
+                    f"This is another copy of {copied.filename}, so it was not counted again. "
+                    "You can delete it.",
+                )
             label_card_payments(session)
             apply_chosen_categories(session)
     _delete_unused_accounts(session)
@@ -139,6 +145,40 @@ def _store_results(
             Holding(**ids, as_of=item.period_end, **asdict(holding)) for holding in item.holdings
         )
         session.add_all(Trade(**ids, **asdict(trade)) for trade in item.trades)
+
+
+def _find_copied(session: Session, statement: Statement) -> Statement | None:
+    """Find a statement with the same contents.
+
+    Banks can create a new file for each download, so copies can differ in their bytes.
+    """
+    same_period = select(Statement).where(
+        Statement.id != statement.id,
+        Statement.account_id == statement.account_id,
+        Statement.period_start == statement.period_start,
+        Statement.period_end == statement.period_end,
+    )
+    contents = _contents(session, statement)
+    return next(
+        (other for other in session.exec(same_period) if _contents(session, other) == contents),
+        None,
+    )
+
+
+def _contents(session: Session, statement: Statement) -> list[list[tuple]]:
+    # Categories are left out, because the user can change them.
+    columns = [
+        (Transaction.account_id, Transaction.date, Transaction.description, Transaction.amount_cents),
+        (Holding.account_id, Holding.name, Holding.quantity, Holding.value_cents),
+        (Trade.account_id, Trade.date, Trade.name, Trade.quantity, Trade.amount_cents),
+    ]
+    return [
+        sorted(
+            tuple(row)
+            for row in session.exec(select(*names).where(table.statement_id == statement.id))
+        )
+        for table, names in zip(RESULT_TABLES, columns, strict=True)
+    ]
 
 
 def _find_problems(parsed: ParsedStatement) -> list[str]:

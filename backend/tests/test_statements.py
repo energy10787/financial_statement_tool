@@ -125,3 +125,20 @@ def test_pdf_with_two_accounts(client, upload, monkeypatch):
     accounts = client.get("/api/accounts").json()
     assert statement["account_ids"] == [account["id"] for account in accounts]
     assert [account["last4"] for account in accounts] == ["1001", "2002"]
+
+
+def test_second_download_of_a_statement_is_not_counted_twice(client, upload):
+    first = checking_pdf(2026, 11, 0, ITEMS)
+    upload(first, "november.pdf")
+    copy = upload(first + b"\n% another download", "november (1).pdf").json()
+
+    assert copy["status"] == "needs_review"
+    assert "another copy of november.pdf" in copy["message"]
+    dashboard = client.get("/api/dashboard").json()
+    assert dashboard["totals"]["spending_cents"] == 100_000
+    assert len(client.get("/api/accounts").json()) == 1
+
+
+def test_same_period_with_other_transactions_is_not_a_copy(client, upload):
+    upload(checking_pdf(2026, 11, 0, ITEMS))
+    assert upload(checking_pdf(2026, 11, 0, ITEMS[:1])).json()["status"] == "parsed"

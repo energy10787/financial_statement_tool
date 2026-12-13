@@ -21,6 +21,7 @@ from app.parsers.base import (
 from app.parsers.general.rows import Vocabulary, read_rows
 from app.parsers.investments import to_number, without_reinvested
 from app.parsers.text import Amount, Line, find_amounts, find_period, is_date_range, leading_date
+from app.services.categorize import TRANSFER
 
 _ACCOUNT_HEADER = re.compile(r"^Account\s*(?:#|Number:)\s*\S*(\d{4})$", re.IGNORECASE)
 _YEAR_END_TITLE = re.compile(r"\d{4} YEAR-END INVESTMENT REPORT", re.IGNORECASE)
@@ -48,13 +49,21 @@ _TRADE = re.compile(
     r"(?P<name>.+?) (?=\S*\d)[0-9A-Z]{9} (?P<action>[A-Za-z][A-Za-z ]+?)"
     r" (?P<quantity>-?[\d,]*\.\d{3}) \$?(?P<price>[\d,]*\.\d+)"
 )
-_ACTIONS = {"you bought": "Buy", "you sold": "Sell", "reinvestment": "Reinvest"}
+_ACTIONS = {
+    "you bought": "Buy",
+    "you sold": "Sell",
+    "reinvestment": "Reinvest",
+    "transferred from": "Transfer in",
+    "transferred to": "Transfer out",
+}
 
 _TRADES = "securities bought & sold"
 _INCOME = "dividends, interest & other income"
 _CORE_FUND = "core fund activity"  # repeats every other section from the cash side
 _PENDING = "trades pending settlement"  # listed again once they settle
 _CARD = "debit card activity"
+# Money or shares that move between the user's own accounts.
+_OWN_TRANSFERS = {"exchanges in", "exchanges out", "transfers between fidelity accounts"}
 _SECTIONS = {
     _TRADES, _INCOME, _CORE_FUND, _PENDING, _CARD,
     "deposits", "withdrawals", "exchanges in", "exchanges out", "checking activity",
@@ -149,11 +158,12 @@ def _read_account(
         if section.name == _CORE_FUND:
             core_fund_cents += section.total_cents or 0
             continue
-        if section.name in (_TRADES, _INCOME):
-            statement.trades.extend(_read_trades(section, period[1], statement.holdings))
+        if section.name in {_TRADES, _INCOME, *_OWN_TRANSFERS}:
+            trades = _read_trades(section, period[1], statement.holdings)
+            statement.trades.extend(trades)
         if section.name == _TRADES:
             all_cash_cents += section.total_cents or 0
-            if sum(item.amount_cents for item in statement.trades) != section.total_cents:
+            if sum(item.amount_cents for item in trades) != section.total_cents:
                 statement.warnings.append("Some of the trades could not be read.")
             continue
         items = _read_transactions(section, period[1])
@@ -164,7 +174,9 @@ def _read_account(
                 f"The transactions under {section.name} do not add up to the printed total."
             )
         for item in items:
-            if section.name != _INCOME:
+            if section.name in _OWN_TRANSFERS:
+                statement.transactions.append(replace(item, category=TRANSFER))
+            elif section.name != _INCOME:
                 statement.transactions.append(item)
             elif "reinvest" in item.description.lower():
                 reinvested.append(item.amount_cents)
@@ -278,7 +290,7 @@ def _read_trades(
         match = _TRADE.match(dated[1]) if dated else None
         trade_date = dated[0].resolve(period_end) if dated else None
         amounts = find_amounts(line)
-        if not (match and trade_date and amounts):
+        if not (match and trade_date and (amounts or _moves_no_cash(line))):
             continue
         name = match["name"].split(" TRADE DATE")[0]
         action = match["action"].strip()
@@ -290,7 +302,7 @@ def _read_trades(
                 symbol=_symbol_for(name, holdings),
                 quantity=to_number(match["quantity"]),
                 price=to_number(match["price"]),
-                amount_cents=_signed(amounts[-1]),
+                amount_cents=0 if _moves_no_cash(line) else _signed(amounts[-1]),
             )
         )
     return trades
@@ -310,7 +322,7 @@ def _closing_line(section: str) -> str:
 
 def _read_transactions(section: _Section, period_end: date) -> list[ParsedTransaction]:
     rows = read_rows(
-        StatementDocument(section.lines), Vocabulary(frozenset(), frozenset()), period_end
+        StatementDocument(_cash_lines(section.lines)), Vocabulary(frozenset(), frozenset()), period_end
     )
     transactions = []
     for row in rows:
@@ -320,6 +332,26 @@ def _read_transactions(section: _Section, period_end: date) -> list[ParsedTransa
         )
         transactions.append(ParsedTransaction(row.date, description, _signed(row.amount)))
     return transactions
+
+
+def _moves_no_cash(line: Line) -> bool:
+    """Whether the amount, which is the last column, is a dash, as when shares are moved."""
+    return line.words[-1].text == "-"
+
+
+def _cash_lines(lines: list[Line]) -> list[Line]:
+    """Leave out rows that move only shares, with the lines below them.
+
+    Those lines state the value of the shares, which would be mistaken for an amount.
+    """
+    kept = []
+    skipping = False
+    for line in lines:
+        if leading_date(line.text):
+            skipping = _moves_no_cash(line)
+        if not skipping:
+            kept.append(line)
+    return kept
 
 
 def _signed(amount: Amount) -> int:
