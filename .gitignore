@@ -1,0 +1,12 @@
+# Financial data must never be committed
+data/
+sample_statements/
+*.pdf
+*.sqlite3
+
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+.DS_Store

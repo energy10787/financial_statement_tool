@@ -1,0 +1,57 @@
+# Budget dashboard
+
+A local dashboard that reads PDF bank and credit card statements. The PDFs and the
+database stay in `data/` on this computer, and the servers only listen on `127.0.0.1`.
+
+## Run it
+
+Needs [uv](https://docs.astral.sh/uv/) and Node.js (`brew install uv node`).
+
+```bash
+python3 main.py
+```
+
+Then open http://127.0.0.1:5173. The dashboard is empty until you add statements. The API's own documentation is at
+http://127.0.0.1:8750/docs.
+
+To try it with made-up statements, create some and upload them from `sample_statements/`:
+
+```bash
+cd backend && uv run python -m app.demo
+```
+
+## How a statement becomes a dashboard
+
+1. `backend/app/services/pdf.py` extracts the words of each page and their positions.
+2. `backend/app/parsers/registry.py` chooses a reader. `parsers/general/` has one for bank
+   statements and one for credit cards, which work for any institution.
+3. The reader finds the transaction rows, the period, the account and the balances, and
+   works out which amounts are money in or money out.
+4. `backend/app/services/ingest.py` checks that the transactions add up to the change in
+   balance, adds categories, and stores everything in SQLite.
+5. `backend/app/routers/dashboard.py` totals it, using the rules in
+   `backend/app/services/spending.py`.
+
+A statement that does not add up, or that has no balances to check against, is still
+imported, and marked "Needs review" with the reason.
+
+The general readers expect US dates and amounts, rows that start with a date, and one
+account per PDF. Scanned PDFs have no text, so they are not supported.
+
+## When a statement is read wrong
+
+See what the reader sees, and what it makes of it:
+
+```bash
+cd backend && uv run python -m app.inspect_pdf path/to/statement.pdf
+```
+
+If a layout is too unusual for the general readers, add a parser for that institution.
+Copy `backend/app/parsers/institutions/_template.py` to a new file in the same folder and
+follow the steps at the top. It is used instead of the general readers when it matches.
+
+## Test
+
+```bash
+cd backend && uv run pytest
+```

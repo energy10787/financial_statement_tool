@@ -1,0 +1,26 @@
+[project]
+name = "budget-backend"
+version = "0.1.0"
+description = "Local API that turns PDF bank statements into budgeting data"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.168.0",
+    "pdfplumber>=0.11.11",
+    "python-multipart>=0.0.34",
+    "sqlmodel>=0.0.50",
+    "uvicorn>=0.56.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "fpdf2>=2.9.0",
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+]

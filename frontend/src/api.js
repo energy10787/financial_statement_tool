@@ -1,0 +1,28 @@
+async function request(path, options) {
+  const response = await fetch(`/api${path}`, options)
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    const detail = typeof body?.detail === 'string' ? body.detail : null
+    throw new Error(detail ?? 'The backend did not respond. Is it running?')
+  }
+  return response.status === 204 ? null : response.json()
+}
+
+export const getStatements = () => request('/statements')
+export const getAccounts = () => request('/accounts')
+
+export function getDashboard({ month, accountId }) {
+  const params = new URLSearchParams()
+  if (month) params.set('month', month)
+  if (accountId) params.set('account_id', accountId)
+  return request(`/dashboard?${params}`)
+}
+
+export function uploadStatement(file) {
+  const body = new FormData()
+  body.append('file', file)
+  return request('/statements', { method: 'POST', body })
+}
+
+export const retryStatement = (id) => request(`/statements/${id}/parse`, { method: 'POST' })
+export const deleteStatement = (id) => request(`/statements/${id}`, { method: 'DELETE' })
