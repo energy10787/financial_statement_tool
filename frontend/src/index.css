@@ -87,6 +87,16 @@ select {
   background: var(--hover);
 }
 
+.pages {
+  display: flex;
+  gap: 8px;
+}
+
+.pages [aria-current] {
+  border-color: var(--series-1);
+  font-weight: 600;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -162,17 +172,34 @@ summary {
 
 .category-bars {
   display: grid;
-  gap: 12px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.category-bars li {
+.category-bars button {
   display: grid;
-  grid-template-columns: 110px 1fr 90px;
+  grid-template-columns: 120px 1fr 90px 40px;
   align-items: center;
   gap: 12px;
+  width: 100%;
+  padding: 4px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.category-bars button:hover,
+.category-bars button[aria-pressed='true'] {
+  background: var(--hover);
+}
+
+h2 button {
+  margin-left: 12px;
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .bar {

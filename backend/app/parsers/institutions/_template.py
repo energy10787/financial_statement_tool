@@ -1,4 +1,4 @@
-"""Only needed when a general reader cannot handle a statement.
+"""Only needed when a general reader cannot handle a statement. See fidelity.py for an example.
 
 Copy this file, for example to my_bank_checking.py, then:
 
@@ -17,7 +17,7 @@ class TemplateParser(StatementParser):
         # Use text that appears only on this layout, such as a legal name plus a heading.
         raise NotImplementedError
 
-    def parse(self, document: StatementDocument) -> ParsedStatement:
+    def parse(self, document: StatementDocument) -> list[ParsedStatement]:
         # Amounts: negative is money out. Many card statements print purchases as
         # positive numbers, so those need their sign flipped here.
         raise NotImplementedError

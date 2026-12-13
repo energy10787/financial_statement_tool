@@ -32,11 +32,28 @@ cd backend && uv run python -m app.demo
 5. `backend/app/routers/dashboard.py` totals it, using the rules in
    `backend/app/services/spending.py`.
 
+Categories are guessed from the description (`services/categorize.py`). Changing one in the
+transaction list applies to every transaction of that merchant, and is remembered for future
+statements. Transfers between accounts are not spending.
+
+Card payments are not spending, because the purchases they pay for already are. They are
+recognized by name, or by matching a payment a card received (`services/card_payments.py`).
+
 A statement that does not add up, or that has no balances to check against, is still
 imported, and marked "Needs review" with the reason.
 
 The general readers expect US dates and amounts, rows that start with a date, and one
 account per PDF. Scanned PDFs have no text, so they are not supported.
+
+`parsers/institutions/` has parsers for layouts the general readers cannot handle:
+
+- **Fidelity** investment reports, including PDFs that cover several accounts. Year-end
+  reports list no transactions, but their holdings are imported.
+- **Vanguard** brokerage statements.
+
+For investment accounts, only deposits, withdrawals, card purchases and income that was not
+reinvested count in the budget, because buying shares is not spending. Holdings and trades
+are on the Investments page, which shows each account as of its latest statement.
 
 ## When a statement is read wrong
 

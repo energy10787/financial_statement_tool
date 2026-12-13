@@ -18,6 +18,18 @@ export function getDashboard({ month, accountId }) {
   return request(`/dashboard?${params}`)
 }
 
+export const getCategories = () => request('/categories')
+
+export const setCategory = (transactionId, category) =>
+  request(`/transactions/${transactionId}/category`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category }),
+  })
+
+export const getInvestments = (accountId) =>
+  request(`/investments${accountId ? `?account_id=${accountId}` : ''}`)
+
 export function uploadStatement(file) {
   const body = new FormData()
   body.append('file', file)

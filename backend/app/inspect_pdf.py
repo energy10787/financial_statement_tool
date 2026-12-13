@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-from app.parsers.base import ParseError
+from app.parsers.base import ParsedStatement, ParseError
 from app.parsers.registry import find_parser
 from app.services.pdf import read_document
 
@@ -18,16 +18,25 @@ def main() -> None:
         print(f"\nParser: {type(parser).__name__ if parser else 'none'}")
         if parser is None:
             return
-        statement = parser.parse(document)
+        statements = parser.parse(document)
     except (ParseError, OSError) as error:
         sys.exit(str(error))
-    print(f"Account: {statement.institution} {statement.account_type} {statement.account_last4}")
+    for statement in statements:
+        print_statement(statement)
+
+
+def print_statement(statement: ParsedStatement) -> None:
+    print(f"\nAccount: {statement.institution} {statement.account_type} {statement.account_last4}")
     print(f"Period: {statement.period_start} to {statement.period_end}")
     for item in statement.transactions:
         print(f"{item.date}  {item.amount_cents / 100:>12,.2f}  {item.description}")
+    for item in statement.holdings:
+        print(f"Holding {item.quantity:>12,.3f}  {item.value_cents / 100:>12,.2f}  {item.name}")
+    for item in statement.trades:
+        print(f"{item.date}  {item.amount_cents / 100:>12,.2f}  {item.action} {item.name}")
     print(f"Difference from the balances, in cents: {statement.balance_difference_cents}")
-    for warning in statement.warnings:
-        print(f"Warning: {warning}")
+    for message in statement.warnings + statement.notes:
+        print(message)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from sqlmodel import SQLModel, create_engine
 
-from app.routers import dashboard, statements
+from app.routers import categories, dashboard, investments, statements
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
@@ -22,4 +22,6 @@ def create_app(data_dir: Path = DEFAULT_DATA_DIR) -> FastAPI:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.include_router(statements.router)
     app.include_router(dashboard.router)
+    app.include_router(categories.router)
+    app.include_router(investments.router)
     return app

@@ -30,7 +30,9 @@ def read_document(content: bytes) -> StatementDocument:
 def _read_lines(page: Page) -> list[Line]:
     # The gap that separates words scales with the font size, because a fixed gap joins
     # the words of small print.
-    words = page.extract_words(x_tolerance_ratio=0.15)
+    # Sideways text is print codes in the margin, which would be mixed into the rows.
+    upright = page.filter(lambda item: item.get("upright", True))
+    words = upright.extract_words(x_tolerance_ratio=0.15)
     rows = cluster_objects(words, lambda word: (word["top"] + word["bottom"]) / 2, tolerance=2)
     return [
         Line(

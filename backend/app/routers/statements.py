@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from sqlmodel import select
 
 from app.deps import SessionDep, UploadsDirDep
-from app.models import Statement
+from app.models import Statement, StatementRead
 from app.services import ingest
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -17,28 +17,43 @@ def _get_statement(session: SessionDep, statement_id: int) -> Statement:
     return statement
 
 
+def _to_read(session: SessionDep, statement: Statement) -> StatementRead:
+    account_ids = {statement.account_id} - {None}
+    for table in ingest.RESULT_TABLES:
+        account_ids |= set(
+            session.exec(select(table.account_id).where(table.statement_id == statement.id))
+        )
+    return StatementRead(
+        **statement.model_dump(exclude={"sha256", "account_id"}), account_ids=sorted(account_ids)
+    )
+
+
 @router.get("")
-def list_statements(session: SessionDep) -> list[Statement]:
-    return list(session.exec(select(Statement).order_by(Statement.id.desc())))
+def list_statements(session: SessionDep) -> list[StatementRead]:
+    statements = session.exec(select(Statement).order_by(Statement.id.desc()))
+    return [_to_read(session, statement) for statement in statements]
 
 
 @router.post("", status_code=201)
-def upload_statement(file: UploadFile, session: SessionDep, uploads_dir: UploadsDirDep) -> Statement:
+def upload_statement(file: UploadFile, session: SessionDep, uploads_dir: UploadsDirDep) -> StatementRead:
     content = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "The file is larger than 20 MB.")
     if not content.startswith(b"%PDF-"):
         raise HTTPException(415, "Only PDF statements are supported.")
     try:
-        return ingest.ingest(session, uploads_dir, file.filename or "statement.pdf", content)
+        statement = ingest.ingest(
+            session, uploads_dir, file.filename or "statement.pdf", content
+        )
     except ingest.DuplicateStatement as error:
         raise HTTPException(409, str(error)) from error
+    return _to_read(session, statement)
 
 
 @router.post("/{statement_id}/parse")
-def retry_statement(statement_id: int, session: SessionDep, uploads_dir: UploadsDirDep) -> Statement:
+def retry_statement(statement_id: int, session: SessionDep, uploads_dir: UploadsDirDep) -> StatementRead:
     statement = _get_statement(session, statement_id)
-    return ingest.parse_statement(session, uploads_dir, statement)
+    return _to_read(session, ingest.parse_statement(session, uploads_dir, statement))
 
 
 @router.delete("/{statement_id}", status_code=204)

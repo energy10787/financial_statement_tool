@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from app.demo import card_pdf, checking_pdf, draw_pdf
 from app.parsers.general import GeneralBankParser
 
@@ -109,3 +111,17 @@ def test_delete_removes_transactions_and_file(client, upload, tmp_path):
 
 def test_requests_for_other_hosts_are_refused(client):
     assert client.get("/api/accounts", headers={"host": "evil.example"}).status_code == 400
+
+
+def test_pdf_with_two_accounts(client, upload, monkeypatch):
+    def two_accounts(self, document):
+        [first] = original(self, document)
+        return [first, replace(first, account_last4="2002")]
+
+    original = GeneralBankParser.parse
+    monkeypatch.setattr(GeneralBankParser, "parse", two_accounts)
+    statement = upload(checking_pdf(2026, 11, 0, ITEMS)).json()
+
+    accounts = client.get("/api/accounts").json()
+    assert statement["account_ids"] == [account["id"] for account in accounts]
+    assert [account["last4"] for account in accounts] == ["1001", "2002"]

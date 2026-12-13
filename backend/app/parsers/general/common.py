@@ -53,7 +53,7 @@ class GeneralParser(StatementParser):
         """Choose between readings that both add up, which happens if no balance changed."""
         return True
 
-    def parse(self, document: StatementDocument) -> ParsedStatement:
+    def parse(self, document: StatementDocument) -> list[ParsedStatement]:
         period = find_period(document.text)
         if period is None:
             raise ParseError("Could not find the dates this statement covers.")
@@ -82,7 +82,9 @@ class GeneralParser(StatementParser):
         balanced = [item for item in candidates if item.balance_difference_cents == 0]
         plausible = [item for item in balanced if self.is_plausible(item)]
         statement = (plausible or balanced or candidates)[0]
-        if statement.balance_difference_cents is None:
+        if statement.balance_difference_cents is None and not rows:
+            statement.warnings.append("No transactions were found.")
+        elif statement.balance_difference_cents is None:
             statement.warnings.append(
                 "The opening and closing balances were not found, so this could not be "
                 "checked. Compare the transactions with the PDF."
@@ -100,7 +102,7 @@ class GeneralParser(StatementParser):
             )
         if not statement.account_last4:
             statement.warnings.append("The account number was not found.")
-        return statement
+        return [statement]
 
 
 def lead_over(

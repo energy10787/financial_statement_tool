@@ -53,7 +53,7 @@ _AMOUNT = re.compile(
     \(?
     (?:(?P<sign>[-+])\s?)?
     \$?\s?(?P<inner_minus>-)?
-    (?P<number>(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})
+    (?P<number>(?:\d{1,3}(?:,\d{3})+|\d*)\.\d{2})
     (?P<close>\))?
     (?:(?P<trailing_minus>-)(?!\S)|\s?(?P<suffix>CR|DR)\b)?
     (?![\w%/]|[.,]\d)
@@ -184,7 +184,12 @@ _CLOSING_DATE = re.compile(
 )
 
 
-def find_period(text: str) -> tuple[date, date] | None:
+def is_date_range(text: str) -> bool:
+    return bool(_RANGE.fullmatch(text))
+
+
+def find_period(text: str, longest: int = 100) -> tuple[date, date] | None:
+    """Find the dates a statement covers, ignoring ranges of more than longest days."""
     text = " ".join(text.split())
     ranges = []
     for match in _RANGE.finditer(text):
@@ -193,7 +198,7 @@ def find_period(text: str) -> tuple[date, date] | None:
             continue
         end = last.resolve(date.max)
         start = first.resolve(end) if end else None
-        if start and timedelta(days=1) <= end - start <= timedelta(days=100):
+        if start and timedelta(days=1) <= end - start <= timedelta(days=longest):
             ranges.append((start, end))
     if ranges:
         # Prefer a monthly range, because others can be about fees or rewards.

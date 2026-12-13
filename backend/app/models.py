@@ -15,6 +15,7 @@ class AccountType(StrEnum):
     CHECKING = "checking"
     SAVINGS = "savings"
     CREDIT_CARD = "credit_card"
+    INVESTMENT = "investment"
 
 
 class StatementStatus(StrEnum):
@@ -39,10 +40,71 @@ class Statement(SQLModel, table=True):
     sha256: str = Field(unique=True, index=True)
     status: StatementStatus
     message: str | None = None
+    # The first account, if the PDF covers several. Its transactions name their own.
     account_id: int | None = Field(default=None, foreign_key="account.id", index=True)
     period_start: date | None = None
     period_end: date | None = None
     uploaded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class MerchantCategory(SQLModel, table=True):
+    """A category the user chose, for all past and future transactions of a merchant."""
+
+    merchant: str = Field(primary_key=True)  # see categorize.merchant_key
+    category: str
+
+
+class AssetKind(StrEnum):
+    CASH = "cash"
+    FUND = "fund"
+    ETF = "etf"
+    STOCK = "stock"
+    OTHER = "other"
+
+
+class Holding(SQLModel, table=True):
+    """What an account held at the end of a statement's period."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    statement_id: int = Field(foreign_key="statement.id", index=True)
+    account_id: int = Field(foreign_key="account.id", index=True)
+    as_of: date
+    kind: AssetKind
+    name: str
+    symbol: str | None = None
+    # Quantities and prices are only displayed. Sums use the cents printed beside them.
+    quantity: float
+    price: float
+    value_cents: int
+    cost_cents: int | None = None  # None if the statement does not know it
+
+
+class Trade(SQLModel, table=True):
+    """Shares that were bought, sold or received. These are not spending or income."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    statement_id: int = Field(foreign_key="statement.id", index=True)
+    account_id: int = Field(foreign_key="account.id", index=True)
+    date: date
+    action: str  # "Buy", "Sell", "Reinvest", or as the statement names it
+    name: str
+    symbol: str | None = None
+    quantity: float  # negative if shares left the account
+    price: float | None = None
+    amount_cents: int  # the cash side, so negative for a purchase
+
+
+class StatementRead(SQLModel):
+    """A statement as the API returns it, with every account it covers."""
+
+    id: int
+    filename: str
+    status: StatementStatus
+    message: str | None
+    account_ids: list[int]
+    period_start: date | None
+    period_end: date | None
+    uploaded_at: datetime
 
 
 class Transaction(SQLModel, table=True):

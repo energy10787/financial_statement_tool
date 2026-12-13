@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from functools import cached_property
 
-from app.models import AccountType
+from app.models import AccountType, AssetKind
 from app.parsers.text import Line
 
 
@@ -29,11 +29,15 @@ class StatementDocument:
 
     @classmethod
     def from_text(cls, text: str) -> "StatementDocument":
-        """Build a one-page document, using the spacing of the text as its layout."""
+        """Build a document, using the spacing of the text as its layout.
+
+        A form feed character starts a new page.
+        """
         return cls(
             [
-                Line.from_text(line, page=1, number=number)
-                for number, line in enumerate(text.splitlines())
+                Line.from_text(line, page, number)
+                for page, page_text in enumerate(text.split("\f"), start=1)
+                for number, line in enumerate(page_text.split("\n"))
                 if line.strip()
             ]
         )
@@ -44,22 +48,51 @@ class ParsedTransaction:
     date: date
     description: str
     amount_cents: int  # negative is money out, positive is money in
+    category: str | None = None  # only if the statement itself tells; otherwise guessed
+
+
+@dataclass(frozen=True)
+class ParsedHolding:
+    kind: AssetKind
+    name: str
+    symbol: str | None
+    quantity: float
+    price: float
+    value_cents: int
+    cost_cents: int | None = None
+
+
+@dataclass(frozen=True)
+class ParsedTrade:
+    date: date
+    action: str
+    name: str
+    symbol: str | None
+    quantity: float  # negative if shares left the account
+    price: float | None
+    amount_cents: int  # the cash side, so negative for a purchase
 
 
 @dataclass(frozen=True)
 class ParsedStatement:
+    """What a PDF says about one account."""
+
     institution: str
     account_type: AccountType
     account_last4: str  # empty if the statement does not show it
     period_start: date
     period_end: date
     transactions: list[ParsedTransaction] = field(default_factory=list)
+    holdings: list[ParsedHolding] = field(default_factory=list)  # at period_end
+    trades: list[ParsedTrade] = field(default_factory=list)
     # Provide both balances when the statement prints them, so the app can verify
     # that no transaction was missed. Money owed on a credit card is negative.
     opening_balance_cents: int | None = None
     closing_balance_cents: int | None = None
     # Anything the user should check, shown next to the statement.
     warnings: list[str] = field(default_factory=list)
+    # Information that needs no action.
+    notes: list[str] = field(default_factory=list)
 
     @property
     def balance_difference_cents(self) -> int | None:
@@ -76,8 +109,8 @@ class StatementParser(ABC):
         """Return True only if this parser handles the document."""
 
     @abstractmethod
-    def parse(self, document: StatementDocument) -> ParsedStatement:
-        """Extract the statement, or raise ParseError."""
+    def parse(self, document: StatementDocument) -> list[ParsedStatement]:
+        """Extract one statement for each account in the PDF, or raise ParseError."""
 
 
 def to_cents(text: str) -> int:

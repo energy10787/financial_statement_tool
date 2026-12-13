@@ -42,6 +42,7 @@ _LAST4 = re.compile(
     r"[^\n\da-z*•.]{0,5}\s*((?:[\dx*•.][\dx*•. -]{0,30})?\d{4})\b",
     re.IGNORECASE,
 )
+_STACK_ALIGNMENT = 6  # points between the edges of two words that form one label
 _FURTHEST_VALUE = 60  # points between a label and the amount printed below it
 
 
@@ -71,6 +72,7 @@ def find_balances(document: StatementDocument, labels: tuple[str, ...]) -> list[
 
     Labels are patterns in order of preference; only the first one found is used.
     """
+    lines = document.lines
     for label in labels:
         pattern = re.compile(label, re.IGNORECASE)
         found = [
@@ -81,7 +83,29 @@ def find_balances(document: StatementDocument, labels: tuple[str, ...]) -> list[
         ]
         if found:
             return found
+        found = [
+            amount
+            for above, below in zip(lines, lines[1:], strict=False)
+            if (amount := _stacked_label_amount(lines, above, below, pattern))
+        ]
+        if found:
+            return found
     return []
+
+
+def _stacked_label_amount(
+    lines: list[Line], above: Line, below: Line, pattern: re.Pattern
+) -> Amount | None:
+    """Find a label printed over two lines, as in the headings of a summary table."""
+    if above.page != below.page or find_amounts(above) or find_amounts(below):
+        return None
+    for top in above.words:
+        for bottom in below.words:
+            aligned = min(abs(top.x0 - bottom.x0), abs(top.x1 - bottom.x1)) < _STACK_ALIGNMENT
+            if aligned and pattern.fullmatch(f"{top.text} {bottom.text}"):
+                x0, x1 = min(top.x0, bottom.x0), max(top.x1, bottom.x1)
+                return _amount_below(lines, lines.index(below), x0, x1)
+    return None
 
 
 def _labeled_amount(lines: list[Line], index: int, match: re.Match) -> Amount | None:
@@ -91,7 +115,11 @@ def _labeled_amount(lines: list[Line], index: int, match: re.Match) -> Amount | 
         return same_line[0]
     if find_amounts(line):
         return None
-    x0, x1 = line.span(match.start(), match.end())
+    return _amount_below(lines, index, *line.span(match.start(), match.end()))
+
+
+def _amount_below(lines: list[Line], index: int, x0: float, x1: float) -> Amount | None:
+    line = lines[index]
     for below in lines[index + 1 : index + 3]:
         amounts = find_amounts(below) if below.page == line.page else []
         if amounts:

@@ -72,9 +72,10 @@ export default function Statements({ statements, accountsById, onChanged }) {
                 <tr key={statement.id}>
                   <td>{statement.filename}</td>
                   <td>
-                    {statement.account_id
-                      ? formatAccount(accountsById.get(statement.account_id))
-                      : 'Unknown'}
+                    {statement.account_ids.length === 0 && 'Unknown'}
+                    {statement.account_ids.map((id) => (
+                      <div key={id}>{formatAccount(accountsById.get(id))}</div>
+                    ))}
                   </td>
                   <td>
                     {statement.period_start &&

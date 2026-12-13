@@ -1,7 +1,7 @@
 """Finds transaction rows: a date, a description, and one or more amounts."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from app.parsers.base import StatementDocument
@@ -83,6 +83,7 @@ def read_rows(
     columns: list[_Column] = []
     section: int | None = None
     open_row: _OpenRow | None = None
+    amount_first = False
 
     for line in document.lines:
         if open_row and _continues(open_row, line):
@@ -93,16 +94,35 @@ def read_rows(
         if checks := _read_checks(line, period_end):
             rows.extend(checks)
         elif dated := leading_date(line.text):
+            if amount_first:
+                line, dated = _move_amount_last(line, dated)
             open_row = _start_row(line, *dated, columns, section, period_end)
             if open_row and open_row.row:
                 rows.append(open_row.row)
         elif not trailing_amounts(line):
             words = _heading_words(line.text)
-            if found := _read_columns(line, vocabulary):
+            if words[:3] == ["date", "amount", "description"]:
+                amount_first = True
+                columns = []
+            elif found := _read_columns(line, vocabulary):
+                amount_first = False
                 columns = found
             elif len(words) <= _LONGEST_HEADING and vocabulary.mentions_any(words):
                 section = vocabulary.direction(words)
     return rows
+
+
+def _move_amount_last(
+    line: Line, dated: tuple[PrintedDate, str]
+) -> tuple[Line, tuple[PrintedDate, str]]:
+    """Reorder "11/03 45.00 CITY FUEL" so that it reads like the other layouts."""
+    printed, rest = dated
+    if not _AMOUNT_FIRST.match(rest) or trailing_amounts(line):
+        return line, dated
+    date_words = len(line.words) - len(rest.split())
+    amount = line.words[date_words]
+    words = (*line.words[:date_words], *line.words[date_words + 1 :], amount)
+    return replace(line, words=words), (printed, " ".join(rest.split()[1:] + [amount.text]))
 
 
 def _heading_words(text: str) -> list[str]:

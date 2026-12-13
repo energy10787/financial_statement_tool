@@ -28,7 +28,7 @@ Credit Limit         $5,000.00
 
 def read(text):
     document = StatementDocument.from_text(text)
-    statement = find_parser(document).parse(document)
+    [statement] = find_parser(document).parse(document)
     rows = [(f"{t.date:%m-%d}", t.description, t.amount_cents) for t in statement.transactions]
     return statement, rows
 
@@ -98,7 +98,7 @@ def test_bank_separate_columns_in_a_small_print_pdf():
         font_size=6,
     )
     document = read_document(content)
-    statement = find_parser(document).parse(document)
+    [statement] = find_parser(document).parse(document)
 
     assert [(t.description, t.amount_cents) for t in statement.transactions] == [
         ("CORNER GROCERY #12 SPRINGFIELD", -20000), ("ACME PAYROLL", 45000),
@@ -245,4 +245,33 @@ Date       Number    Description                         Additions     Subtracti
 """)
     assert [cents for _, _, cents in rows] == [-6000, -2000, -10000, 50000]
     assert rows[0][1] == "Purchase authorized on 11/02 Corner Grocery Springfield IL"
+    assert statement.balance_difference_cents == 0
+
+
+def test_stacked_summary_headings_with_no_activity():
+    statement, rows = read("""
+Virtual Wallet Spend Statement     For the period 10/27/2026 to 11/23/2026
+Checking account number: XX-XXXX-1234
+Balance Summary
+         Beginning     Deposits and      Checks and other     Ending
+           balance  other additions            deductions    balance
+            250.00              .00                   .00     250.00
+""")
+    assert rows == []
+    assert (statement.opening_balance_cents, statement.balance_difference_cents) == (25000, 0)
+    assert statement.warnings == []
+
+
+def test_amount_printed_before_the_description():
+    statement, rows = read(BANK_HEADER + """
+Deposits and Other Additions
+Date     Amount      Description
+11/14    450.00      Direct Deposit - Payroll Acme
+Checks and Other Deductions
+Date     Amount      Description
+11/03    200.00      City Electric
+""")
+    assert rows == [
+        ("11-14", "Direct Deposit - Payroll Acme", 45000), ("11-03", "City Electric", -20000),
+    ]
     assert statement.balance_difference_cents == 0
