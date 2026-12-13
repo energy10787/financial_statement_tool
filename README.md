@@ -76,7 +76,15 @@ to date, so it is added up if there is a statement for every month since January
 
 ## When a statement is read wrong
 
-See what the reader sees, and what it makes of it:
+On the Statements page, **Details** shows the balances that were found, the printed totals
+that differ from the transactions, and lines that look like a transaction but were skipped.
+Totals and skipped lines are only available for the general readers.
+
+**Save report** writes a text file with the layout of the statement. Digits become 9, and
+letters become x except in common statement words (`services/diagnosis.py` lists them), so it
+can be shared without the PDF. Lengths of names and amounts stay visible. Read it first.
+
+To see the statement itself as the reader does, without masking:
 
 ```bash
 cd backend && uv run python -m app.inspect_pdf path/to/statement.pdf

@@ -65,6 +65,7 @@ def show_window(url: str) -> None:
             None, "The dashboard is open in your browser. Click OK to close it.", APP_NAME, 0
         )
         return
+    webview.settings["ALLOW_DOWNLOADS"] = True  # to save statement reports
     webview.create_window(APP_NAME, url, width=1200, height=850)
     webview.start()
 

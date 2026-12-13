@@ -1,7 +1,7 @@
 """Finds transaction rows: a date, a description, and one or more amounts."""
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from app.parsers.base import StatementDocument
@@ -25,6 +25,14 @@ _BALANCE_ROW = re.compile(
 )
 _CHECKS = re.compile(rf"(\d{{3,6}})\*?\s+({DATE})\s+\$?([\d,]+\.\d{{2}})(?!\S)", re.IGNORECASE)
 _AMOUNT_FIRST = re.compile(r"[-+(]?\$?[\d,]+\.\d{2}\b")
+# Wider than what the reader understands, to notice rows in an unknown format.
+_LOOSE_DATE = re.compile(
+    rf"(?<![\w/-])(?:{DATE}|\d{{1,2}}\.\d{{1,2}}\.\d{{2,4}}|\d{{1,2}}-[a-z]{{3}}(?:-\d{{2,4}})?)(?!\w)",
+    re.IGNORECASE,
+)
+_LOOSE_AMOUNT = re.compile(r"\d[.,]\d{2}(?!\d)")
+_NOT_A_ROW = re.compile(r"\bbalance\b(?! transfer)|\btotal\b|\bdue\b", re.IGNORECASE)
+_LONGEST_ROW = 20  # words; longer lines are sentences
 _HEADER_STARTS = {"date", "trans", "transaction", "post", "posting", "posted"}
 _LONGEST_HEADING = 7  # words
 _MAX_EXTRA_LINES = 3  # description lines after the first
@@ -55,6 +63,7 @@ class Row:
     direction: int | None  # from the column or the section heading, if they tell
     column_decides: bool  # True if the amount is in a separate money in or out column
     balance: Amount | None  # the running balance, if the row shows one
+    lines: list[Line] = field(default_factory=list)  # where it is printed
 
 
 @dataclass(frozen=True)
@@ -74,6 +83,11 @@ class _OpenRow:
     last_line: Line
     row: Row | None  # None until an amount is found
     extra_lines: int = 0
+    lines: list[Line] = field(default_factory=list)
+
+    def add_to(self, rows: list[Row]) -> None:
+        self.row.lines = self.lines  # shared, so that later lines are included
+        rows.append(self.row)
 
 
 def read_rows(
@@ -94,11 +108,14 @@ def read_rows(
         if checks := _read_checks(line, period_end):
             rows.extend(checks)
         elif dated := leading_date(line.text):
+            printed_line = line
             if amount_first:
                 line, dated = _move_amount_last(line, dated)
             open_row = _start_row(line, *dated, columns, section, period_end)
-            if open_row and open_row.row:
-                rows.append(open_row.row)
+            if open_row:
+                open_row.lines.append(printed_line)
+                if open_row.row:
+                    open_row.add_to(rows)
         elif not trailing_amounts(line):
             words = _heading_words(line.text)
             if words[:3] == ["date", "amount", "description"]:
@@ -110,6 +127,29 @@ def read_rows(
             elif len(words) <= _LONGEST_HEADING and vocabulary.mentions_any(words):
                 section = vocabulary.direction(words)
     return rows
+
+
+def find_skipped_lines(document: StatementDocument, rows: list[Row]) -> list[Line]:
+    """Return the lines that look like a transaction, but were not read as one."""
+    used = {id(line) for row in rows for line in row.lines}
+    return [
+        line for line in document.lines if id(line) not in used and _looks_like_a_row(line.text)
+    ]
+
+
+def _looks_like_a_row(text: str) -> bool:
+    without_dates = _LOOSE_DATE.sub(" ", text)
+    last_words = " ".join(without_dates.split()[-2:])  # the last can be a currency or CR
+    return (
+        without_dates != text
+        and bool(_LOOSE_AMOUNT.search(without_dates))
+        # Notices mention dates and amounts in the middle of a sentence.
+        and bool(_LOOSE_DATE.match(text) or _LOOSE_AMOUNT.search(last_words))
+        # Tables of daily balances have only dates and amounts.
+        and bool(re.search(r"[A-Za-z]{2}", without_dates))
+        and not _NOT_A_ROW.search(without_dates)
+        and len(text.split()) <= _LONGEST_ROW
+    )
 
 
 def _move_amount_last(
@@ -206,12 +246,13 @@ def _extend(
     open_row.description = f"{open_row.description} {extra}".strip()
     open_row.extra_lines += 1
     open_row.last_line = line
+    open_row.lines.append(line)
     if open_row.row:
         open_row.row.description = open_row.description
     elif amounts:
         open_row.row = _make_row(open_row, amounts, columns, section)
         if open_row.row:
-            rows.append(open_row.row)
+            open_row.add_to(rows)
 
 
 def _make_row(
@@ -258,7 +299,7 @@ def _read_checks(line: Line, period_end: date) -> list[Row]:
         if check_date:
             cents = int(amount_text.replace(",", "").replace(".", ""))
             amount = Amount(cents, None, 0, 0, 0, 0)
-            rows.append(Row(check_date, f"Check {number}", amount, MONEY_OUT, True, None))
+            rows.append(Row(check_date, f"Check {number}", amount, MONEY_OUT, True, None, [line]))
     return rows
 
 

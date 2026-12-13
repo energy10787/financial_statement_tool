@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { deleteStatement, retryStatement, uploadStatement } from '../api.js'
 import { formatAccount, formatPeriod } from '../format.js'
+import Diagnosis from './Diagnosis.jsx'
 import Icon from './Icon.jsx'
 import Table from './Table.jsx'
 
@@ -15,6 +16,7 @@ export default function Statements({ statements, accountsById, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [problems, setProblems] = useState([])
   const [dragging, setDragging] = useState(false)
+  const [diagnosed, setDiagnosed] = useState(null)
 
   // Runs one at a time and keeps going, so one bad file does not stop the others.
   async function run(tasks) {
@@ -107,9 +109,12 @@ export default function Statements({ statements, accountsById, onChanged }) {
               </>,
               <div className="actions">
                 {statement.status !== 'parsed' && (
-                  <button disabled={busy} onClick={() => retry(statement)}>
-                    Retry
-                  </button>
+                  <>
+                    <button onClick={() => setDiagnosed(statement)}>Details</button>
+                    <button disabled={busy} onClick={() => retry(statement)}>
+                      Retry
+                    </button>
+                  </>
                 )}
                 <button disabled={busy} onClick={() => handleDelete(statement)}>
                   Delete
@@ -119,6 +124,7 @@ export default function Statements({ statements, accountsById, onChanged }) {
           }))}
         />
       </section>
+      {diagnosed && <Diagnosis statement={diagnosed} onClose={() => setDiagnosed(null)} />}
     </>
   )
 }

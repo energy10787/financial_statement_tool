@@ -1,9 +1,11 @@
 from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi.responses import PlainTextResponse
 from sqlmodel import select
 
 from app.deps import SessionDep, UploadsDirDep
 from app.models import Statement, StatementRead
 from app.services import ingest
+from app.services.diagnosis import Diagnosis, diagnose
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
@@ -54,6 +56,27 @@ def upload_statement(file: UploadFile, session: SessionDep, uploads_dir: Uploads
 def retry_statement(statement_id: int, session: SessionDep, uploads_dir: UploadsDirDep) -> StatementRead:
     statement = _get_statement(session, statement_id)
     return _to_read(session, ingest.parse_statement(session, uploads_dir, statement))
+
+
+@router.get("/{statement_id}/diagnosis")
+def diagnose_statement(
+    statement_id: int, session: SessionDep, uploads_dir: UploadsDirDep
+) -> Diagnosis:
+    statement = _get_statement(session, statement_id)
+    return diagnose(ingest.pdf_path(uploads_dir, statement).read_bytes())
+
+
+@router.get("/{statement_id}/report")
+def download_report(
+    statement_id: int, session: SessionDep, uploads_dir: UploadsDirDep
+) -> PlainTextResponse:
+    """The masked report as a file. Its name does not mention the statement."""
+    report = diagnose_statement(statement_id, session, uploads_dir).report
+    if report is None:
+        raise HTTPException(404, "This PDF has no text to report on.")
+    return PlainTextResponse(
+        report, headers={"Content-Disposition": 'attachment; filename="statement-layout.txt"'}
+    )
 
 
 @router.delete("/{statement_id}", status_code=204)

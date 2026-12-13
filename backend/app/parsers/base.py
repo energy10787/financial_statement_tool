@@ -86,6 +86,15 @@ class ParsedPerformance:
 
 
 @dataclass(frozen=True)
+class PrintedTotal:
+    """A total the statement prints, and what the transactions found add up to."""
+
+    label: str
+    printed_cents: int  # totals have no sign
+    read_cents: int
+
+
+@dataclass(frozen=True)
 class ParsedStatement:
     """What a PDF says about one account."""
 
@@ -106,6 +115,10 @@ class ParsedStatement:
     warnings: list[str] = field(default_factory=list)
     # Information that needs no action.
     notes: list[str] = field(default_factory=list)
+    # What helps to find out why a statement does not add up. See services/diagnosis.py.
+    totals: list[PrintedTotal] = field(default_factory=list)
+    row_lines: list[Line] = field(default_factory=list)  # lines read as transactions
+    skipped_lines: list[Line] = field(default_factory=list)  # lines that look like one
 
     @property
     def balance_difference_cents(self) -> int | None:

@@ -37,4 +37,6 @@ export function uploadStatement(file) {
 }
 
 export const retryStatement = (id) => request(`/statements/${id}/parse`, { method: 'POST' })
+export const getDiagnosis = (id) => request(`/statements/${id}/diagnosis`)
+export const reportUrl = (id) => `/api/statements/${id}/report`
 export const deleteStatement = (id) => request(`/statements/${id}`, { method: 'DELETE' })

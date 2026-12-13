@@ -12,7 +12,8 @@ from app.parsers.base import (
     StatementParser,
 )
 from app.parsers.general.fields import find_balances, find_institution, find_last4
-from app.parsers.general.rows import Row, Vocabulary, read_rows
+from app.parsers.general.rows import Row, Vocabulary, find_skipped_lines, read_rows
+from app.parsers.general.totals import find_totals
 from app.parsers.text import Amount, find_period
 
 # Phrases that tell the two kinds of statement apart, and how strongly they do. Card
@@ -82,6 +83,15 @@ class GeneralParser(StatementParser):
         balanced = [item for item in candidates if item.balance_difference_cents == 0]
         plausible = [item for item in balanced if self.is_plausible(item)]
         statement = (plausible or balanced or candidates)[0]
+        cents = [item.amount_cents for item in statement.transactions]
+        statement.row_lines.extend(line for row in rows for line in row.lines)
+        statement.skipped_lines.extend(find_skipped_lines(document, rows))
+        statement.totals.extend(
+            find_totals(
+                document, self.vocabulary, self.opening_labels, self.closing_labels,
+                rows, cents, opening, closing,
+            )
+        )
         if statement.balance_difference_cents is None and not rows:
             statement.warnings.append("No transactions were found.")
         elif statement.balance_difference_cents is None:
@@ -93,6 +103,10 @@ class GeneralParser(StatementParser):
             statement.warnings.append(
                 "This PDF may contain more than one account, which is not supported yet."
             )
+        # Banks count refunds differently, so a total that differs is only a clue to
+        # why the balances do not add up, and not a problem by itself.
+        if statement.balance_difference_cents != 0:
+            statement.warnings.extend(_explain(statement))
         # A card read as a bank account has every sign reversed, and still adds up.
         lead = lead_over(document, self.own_phrases, self.other_phrases)
         if lead is not None and lead < _CLEAR_LEAD:
@@ -103,6 +117,24 @@ class GeneralParser(StatementParser):
         if not statement.account_last4:
             statement.warnings.append("The account number was not found.")
         return [statement]
+
+
+def _explain(statement: ParsedStatement) -> list[str]:
+    reasons = [
+        f'"{total.label}" is printed as ${total.printed_cents / 100:,.2f}, but the '
+        f"transactions found for it add up to ${total.read_cents / 100:,.2f}."
+        for total in statement.totals
+        if total.printed_cents != total.read_cents
+    ]
+    if statement.totals and not reasons:
+        reasons.append("The totals the statement prints do match the transactions found.")
+    if count := len(statement.skipped_lines):
+        reasons.append(
+            "1 line looks like a transaction, but could not be read."
+            if count == 1
+            else f"{count} lines look like transactions, but could not be read."
+        )
+    return reasons
 
 
 def lead_over(
