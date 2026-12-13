@@ -1,17 +1,20 @@
 import { useState } from 'react'
 import { deleteStatement, retryStatement, uploadStatement } from '../api.js'
-import { formatAccount, formatDate } from '../format.js'
+import { formatAccount, formatPeriod } from '../format.js'
+import Icon from './Icon.jsx'
+import Table from './Table.jsx'
 
 const STATUS_LABELS = {
-  parsed: '✓ Imported',
-  needs_review: '⚠ Needs review',
-  unsupported: '? Not recognized',
-  failed: '✕ Failed',
+  parsed: 'Imported',
+  needs_review: 'Needs review',
+  unsupported: 'Not recognized',
+  failed: 'Failed',
 }
 
 export default function Statements({ statements, accountsById, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [problems, setProblems] = useState([])
+  const [dragging, setDragging] = useState(false)
 
   // Runs one at a time and keeps going, so one bad file does not stop the others.
   async function run(tasks) {
@@ -29,10 +32,19 @@ export default function Statements({ statements, accountsById, onChanged }) {
     onChanged()
   }
 
+  const upload = (files) =>
+    run(files.map((file) => ({ label: file.name, action: () => uploadStatement(file) })))
+
   function handleFiles(event) {
     const files = [...event.target.files]
     event.target.value = '' // lets the same file be chosen again
-    run(files.map((file) => ({ label: file.name, action: () => uploadStatement(file) })))
+    upload(files)
+  }
+
+  function handleDrop(event) {
+    event.preventDefault()
+    setDragging(false)
+    if (!busy) upload([...event.dataTransfer.files])
   }
 
   function handleDelete({ id, filename }) {
@@ -41,11 +53,31 @@ export default function Statements({ statements, accountsById, onChanged }) {
     }
   }
 
+  const retry = ({ id, filename }) =>
+    run([{ label: filename, action: () => retryStatement(id) }])
+
+  // Statements that need attention come first. The sort keeps the order of the others.
+  const sorted = statements.toSorted(
+    (a, b) => (a.status === 'parsed') - (b.status === 'parsed'),
+  )
+
   return (
-    <section className="card">
-      <h2>Statements</h2>
-      <label className="upload">
-        Add PDF statements
+    <>
+      <label
+        className={`card dropzone${dragging ? ' dragging' : ''}`}
+        onDragOver={(event) => {
+          event.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
+      >
+        <Icon name="upload" size={24} />
+        <span>
+          <strong>{busy ? 'Reading statements…' : 'Drop PDF statements here'}</strong>
+          <span className="muted">Files stay on this computer.</span>
+        </span>
+        <span className="button primary">Choose files</span>
         <input type="file" accept="application/pdf" multiple disabled={busy} onChange={handleFiles} />
       </label>
       {problems.map((problem) => (
@@ -53,64 +85,47 @@ export default function Statements({ statements, accountsById, onChanged }) {
           {problem}
         </p>
       ))}
-      {statements.length === 0 ? (
-        <p className="muted">No statements yet. Files stay on this computer.</p>
-      ) : (
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>File</th>
-                <th>Account</th>
-                <th>Period</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {statements.map((statement) => (
-                <tr key={statement.id}>
-                  <td>{statement.filename}</td>
-                  <td>
-                    {statement.account_ids.length === 0 && 'Unknown'}
-                    {statement.account_ids.map((id) => (
-                      <div key={id}>{formatAccount(accountsById.get(id))}</div>
-                    ))}
-                  </td>
-                  <td>
-                    {statement.period_start &&
-                      `${formatDate(statement.period_start)} to ${formatDate(statement.period_end)}`}
-                  </td>
-                  <td>
-                    {STATUS_LABELS[statement.status]}
-                    {statement.message && <div className="muted">{statement.message}</div>}
-                  </td>
-                  <td className="actions">
-                    {statement.status !== 'parsed' && (
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          run([
-                            {
-                              label: statement.filename,
-                              action: () => retryStatement(statement.id),
-                            },
-                          ])
-                        }
-                      >
-                        Retry
-                      </button>
-                    )}
-                    <button disabled={busy} onClick={() => handleDelete(statement)}>
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+      <section className="card">
+        <h2>Added statements</h2>
+        <Table
+          empty="No statements yet."
+          headings={['File', 'Account', 'Period', 'Status', 'Actions']}
+          rows={sorted.map((statement) => ({
+            key: statement.id,
+            cells: [
+              statement.filename,
+              statement.account_ids.length === 0
+                ? 'Unknown'
+                : statement.account_ids.map((id) => (
+                    <div key={id}>{formatAccount(accountsById.get(id))}</div>
+                  )),
+              statement.period_start &&
+                formatPeriod(statement.period_start, statement.period_end),
+              <>
+                <Status status={statement.status} />
+                {statement.message && <div className="muted">{statement.message}</div>}
+              </>,
+              <div className="actions">
+                {statement.status !== 'parsed' && (
+                  <button disabled={busy} onClick={() => retry(statement)}>
+                    Retry
+                  </button>
+                )}
+                <button disabled={busy} onClick={() => handleDelete(statement)}>
+                  Delete
+                </button>
+              </div>,
+            ],
+          }))}
+        />
+      </section>
+    </>
   )
 }
+
+const Status = ({ status }) => (
+  <span className={`status ${status}`}>
+    <Icon name={status === 'parsed' ? 'check' : 'alert'} size={14} />
+    {STATUS_LABELS[status]}
+  </span>
+)

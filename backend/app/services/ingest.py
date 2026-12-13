@@ -7,7 +7,7 @@ from pathlib import Path
 
 from sqlmodel import Session, delete, select
 
-from app.models import Account, Holding, Statement, StatementStatus, Trade, Transaction
+from app.models import Account, Holding, Performance, Statement, StatementStatus, Trade, Transaction
 from app.parsers.base import ParsedStatement, ParseError
 from app.parsers.registry import find_parser
 from app.services.card_payments import label_card_payments
@@ -17,7 +17,7 @@ from app.services.pdf import read_document
 
 logger = logging.getLogger(__name__)
 
-RESULT_TABLES = (Transaction, Holding, Trade)  # what reading a statement produces
+RESULT_TABLES = (Transaction, Holding, Trade, Performance)  # what reading a statement produces
 
 
 class DuplicateStatement(Exception):
@@ -145,6 +145,7 @@ def _store_results(
             Holding(**ids, as_of=item.period_end, **asdict(holding)) for holding in item.holdings
         )
         session.add_all(Trade(**ids, **asdict(trade)) for trade in item.trades)
+        session.add_all(Performance(**ids, **asdict(period)) for period in item.performance)
 
 
 def _find_copied(session: Session, statement: Statement) -> Statement | None:
@@ -171,6 +172,7 @@ def _contents(session: Session, statement: Statement) -> list[list[tuple]]:
         (Transaction.account_id, Transaction.date, Transaction.description, Transaction.amount_cents),
         (Holding.account_id, Holding.name, Holding.quantity, Holding.value_cents),
         (Trade.account_id, Trade.date, Trade.name, Trade.quantity, Trade.amount_cents),
+        (Performance.account_id, Performance.start, Performance.end, Performance.gain_cents),
     ]
     return [
         sorted(

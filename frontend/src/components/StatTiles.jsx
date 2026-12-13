@@ -1,17 +1,12 @@
-import { formatMoney } from '../format.js'
-
-export default function StatTiles({ totals }) {
-  const tiles = [
-    ['Income', totals.income_cents],
-    ['Spending', totals.spending_cents],
-    ['Left over', totals.income_cents - totals.spending_cents],
-  ]
+// Each tile has a label, a value, and optionally a note and a tone ("good" or "bad").
+export default function StatTiles({ tiles }) {
   return (
     <dl className="tiles">
-      {tiles.map(([label, cents]) => (
-        <div className="card" key={label}>
+      {tiles.map(({ label, value, note, tone }) => (
+        <div className="card tile" key={label}>
           <dt>{label}</dt>
-          <dd>{formatMoney(cents)}</dd>
+          <dd className={tone}>{value}</dd>
+          {note && <dd className="note">{note}</dd>}
         </div>
       ))}
     </dl>

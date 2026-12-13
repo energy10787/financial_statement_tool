@@ -70,6 +70,10 @@ reinvested count in the budget, because buying shares is not spending. Holdings 
 are on the Investments page, which shows each account as of its latest statement. Its chart
 has a point for every statement, so more statements make it more detailed.
 
+Gain or loss by month and year to date comes from the summary each statement prints, which
+keeps deposits and withdrawals apart from gains. Vanguard's monthly statements have no year
+to date, so it is added up if there is a statement for every month since January.
+
 ## When a statement is read wrong
 
 See what the reader sees, and what it makes of it:

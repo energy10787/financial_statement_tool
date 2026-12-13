@@ -74,6 +74,18 @@ class ParsedTrade:
 
 
 @dataclass(frozen=True)
+class ParsedPerformance:
+    """The statement's own summary of how the account's value changed. See Performance."""
+
+    start: date
+    end: date
+    opening_cents: int
+    added_cents: int
+    gain_cents: int
+    closing_cents: int
+
+
+@dataclass(frozen=True)
 class ParsedStatement:
     """What a PDF says about one account."""
 
@@ -85,6 +97,7 @@ class ParsedStatement:
     transactions: list[ParsedTransaction] = field(default_factory=list)
     holdings: list[ParsedHolding] = field(default_factory=list)  # at period_end
     trades: list[ParsedTrade] = field(default_factory=list)
+    performance: list[ParsedPerformance] = field(default_factory=list)
     # Provide both balances when the statement prints them, so the app can verify
     # that no transaction was missed. Money owed on a credit card is negative.
     opening_balance_cents: int | None = None

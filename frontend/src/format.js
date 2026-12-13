@@ -6,6 +6,7 @@ const axisMoney = new Intl.NumberFormat('en-US', {
 })
 
 export const formatMoney = (cents) => money.format(cents / 100)
+export const formatSigned = (cents) => (cents > 0 ? '+' : '') + formatMoney(cents)
 export const formatShare = (share) =>
   share.toLocaleString('en-US', { style: 'percent', maximumFractionDigits: 0 })
 export const formatPrice = (dollars) => money.format(dollars)
@@ -25,6 +26,9 @@ export const formatDate = (isoDate) =>
   localDate(isoDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 export const formatFullDate = (isoDate) =>
   localDate(isoDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+// Leaves out the first year if both dates are in the same one.
+export const formatPeriod = (start, end) =>
+  `${start.slice(0, 4) === end.slice(0, 4) ? formatDate(start) : formatFullDate(start)} – ${formatFullDate(end)}`
 export const formatMonth = (month) =>
   localDate(month).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 export const formatShortMonth = (month) =>

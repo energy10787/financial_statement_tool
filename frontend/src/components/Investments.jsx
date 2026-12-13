@@ -1,7 +1,20 @@
 import { useEffect, useState } from 'react'
 import { getInvestments } from '../api.js'
-import { formatAccount, formatFullDate, formatMoney, formatPrice, formatQuantity } from '../format.js'
+import {
+  formatAccount,
+  formatFullDate,
+  formatMoney,
+  formatPrice,
+  formatQuantity,
+  formatShare,
+  formatSigned,
+} from '../format.js'
 import BalanceChart from './BalanceChart.jsx'
+import Gains, { Gain } from './Gains.jsx'
+import HoldingsPies from './HoldingsPies.jsx'
+import PageHeader from './PageHeader.jsx'
+import StatTiles from './StatTiles.jsx'
+import Table from './Table.jsx'
 
 const KINDS = { cash: 'Cash', fund: 'Fund', etf: 'ETF', stock: 'Stock', other: 'Other' }
 
@@ -34,42 +47,68 @@ export default function Investments({ accountsById, refreshCount }) {
   if (!data) return null
 
   const accountName = (id) => accountsById.has(id) && formatAccount(accountsById.get(id))
+  const accounts = data.accounts.map(({ account_id: id }) => ({ id, name: accountName(id) }))
   const missingCost = data.holdings.some((item) => item.kind !== 'cash' && item.cost_cents === null)
   return (
     <>
-      <div className="filters">
-        <label>
-          Account
-          <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-            <option value="">All accounts</option>
-            {data.accounts.map((account) => (
-              <option key={account.account_id} value={account.account_id}>
-                {accountName(account.account_id)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <dl className="tiles">
-        <Tile label="Total value" value={formatMoney(data.value_cents)} />
-        <Tile label="Cost of shares held" value={formatMoney(data.cost_cents)} />
-        <Tile label="Gain or loss on shares held" value={formatGain(data.gain_cents)} />
-      </dl>
+      <PageHeader title="Investments">
+        <div className="filters">
+          <label>
+            Account
+            <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+              <option value="">All accounts</option>
+              {data.accounts.map((account) => (
+                <option key={account.account_id} value={account.account_id}>
+                  {accountName(account.account_id)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </PageHeader>
+      <StatTiles
+        tiles={[
+          {
+            label: 'Total value',
+            value: formatMoney(data.value_cents),
+            note: `${data.holdings.length} holdings`,
+          },
+          {
+            label: 'Gain since purchase',
+            value: formatSigned(data.gain_cents),
+            tone: tone(data.gain_cents),
+            note: data.cost_cents > 0 && `${formatShare(data.gain_cents / data.cost_cents)} of cost`,
+          },
+          { label: 'Cost of shares held', value: formatMoney(data.cost_cents) },
+        ]}
+      />
       {missingCost && (
         <p className="muted">
           Some statements do not show what the shares cost. Those holdings are left out of the cost
-          and the gain.
+          and the gain since purchase.
         </p>
       )}
+      <section className="card">
+        <h2>Gain or loss</h2>
+        <Gains periods={data.gains} accounts={accounts} selectedId={accountId} />
+      </section>
       <section className="card">
         <h2>Balance over time</h2>
         <BalanceChart
           history={data.history}
-          accounts={data.accounts.map((account) => ({
-            id: account.account_id,
-            name: accountName(account.account_id),
-          }))}
+          accounts={accounts}
           selectedId={accountId}
+        />
+      </section>
+      <section className="card">
+        <h2>Breakdown by account</h2>
+        <HoldingsPies
+          accounts={data.accounts.map((item) => ({
+            id: item.account_id,
+            name: accountName(item.account_id),
+            asOf: item.as_of,
+          }))}
+          holdings={data.holdings}
         />
       </section>
       <section className="card">
@@ -91,18 +130,18 @@ export default function Investments({ accountsById, refreshCount }) {
         <h2>Holdings</h2>
         <Table
           empty="No holdings yet."
-          headings={['Name', 'Type', 'Account', '#Quantity', '#Price', '#Value', '#Cost', '#Gain or loss']}
+          headings={['Name', 'Type', 'Account', '#Quantity', '#Price', '#Value', '#Cost', '#Gain since purchase']}
           rows={data.holdings.map((item) => ({
             key: item.id,
             cells: [
               <Security item={item} />,
-              KINDS[item.kind],
+              <span className="chip">{KINDS[item.kind]}</span>,
               accountName(item.account_id),
               formatQuantity(item.quantity),
               formatPrice(item.price),
               formatMoney(item.value_cents),
               item.cost_cents === null ? '–' : formatMoney(item.cost_cents),
-              item.cost_cents === null ? '–' : formatGain(item.value_cents - item.cost_cents),
+              item.cost_cents === null ? '–' : <Gain cents={item.value_cents - item.cost_cents} />,
             ],
           }))}
         />
@@ -116,7 +155,7 @@ export default function Investments({ accountsById, refreshCount }) {
             key: item.id,
             cells: [
               formatFullDate(item.date),
-              item.action,
+              <span className="chip">{item.action}</span>,
               <Security item={item} />,
               accountName(item.account_id),
               formatQuantity(item.quantity),
@@ -130,54 +169,13 @@ export default function Investments({ accountsById, refreshCount }) {
   )
 }
 
-const formatGain = (cents) => (cents > 0 ? '+' : '') + formatMoney(cents)
-
-function Tile({ label, value }) {
-  return (
-    <div className="card">
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  )
-}
+const tone = (cents) => (cents > 0 ? 'good' : cents < 0 ? 'bad' : undefined)
 
 function Security({ item }) {
   return (
     <>
-      {item.symbol && <strong>{item.symbol} </strong>}
-      {item.name}
+      {item.symbol && <strong className="symbol">{item.symbol}</strong>}
+      <span className={item.symbol ? 'muted' : undefined}>{item.name}</span>
     </>
-  )
-}
-
-// A heading that starts with # marks a column of numbers.
-function Table({ headings, rows, empty }) {
-  if (rows.length === 0) return <p className="muted">{empty}</p>
-  const classNames = headings.map((heading) => (heading.startsWith('#') ? 'number' : undefined))
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            {headings.map((heading, index) => (
-              <th key={heading} className={classNames[index]}>
-                {heading.replace('#', '')}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ key, cells }) => (
-            <tr key={key}>
-              {cells.map((cell, index) => (
-                <td key={headings[index]} className={classNames[index]}>
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   )
 }

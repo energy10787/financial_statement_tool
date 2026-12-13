@@ -10,6 +10,7 @@ from datetime import date
 from app.models import AccountType, AssetKind
 from app.parsers.base import (
     ParsedHolding,
+    ParsedPerformance,
     ParsedStatement,
     ParsedTrade,
     ParsedTransaction,
@@ -19,7 +20,7 @@ from app.parsers.base import (
     to_cents,
 )
 from app.parsers.general.rows import Vocabulary, read_rows
-from app.parsers.investments import to_number, without_reinvested
+from app.parsers.investments import UNBALANCED, is_balanced, read_values, to_number, without_reinvested
 from app.parsers.text import Amount, Line, find_amounts, find_period, is_date_range, leading_date
 from app.services.categorize import TRANSFER
 
@@ -72,6 +73,7 @@ _SECTIONS = {
 }
 
 
+_ROW_ALIGNMENT = 2  # points; rows that break down another one are indented more
 _NAME_INDENT = 8  # points; the second line of a name can be indented a little
 
 
@@ -144,6 +146,7 @@ def _read_account(
         period_end=period[1],
     )
     statement.holdings.extend(_read_holdings(lines, statement.warnings))
+    statement.performance.extend(_read_performance(lines, period, statement.warnings))
     if is_summary:
         statement.notes.append("This is a year-end summary, which lists no transactions.")
         return statement
@@ -220,6 +223,56 @@ def _read_sections(lines: list[Line]) -> list[_Section]:
         elif current and not is_date_range(line.text):  # the page header shows the period
             current.lines.append(line)
     return sections
+
+
+def _read_performance(
+    lines: list[Line], period: tuple[date, date], warnings: list[str]
+) -> list[ParsedPerformance]:
+    """Read the table that explains the change in the account's value.
+
+    Monthly reports have a column for the period and one for the year to date. Year-end
+    reports have only one. Rows without activity can be left out.
+    """
+    table: list[Line] = []
+    for line in lines:
+        title = _normalize(line.text)
+        if title.startswith("beginning account value"):
+            table = [line]
+        elif table:
+            # Indented rows only break down the row above them.
+            if abs(line.words[0].x0 - table[0].words[0].x0) < _ROW_ALIGNMENT:
+                table.append(line)
+            if title.startswith("ending account value"):
+                break
+    else:
+        return []
+
+    count = len(find_amounts(table[0])[:2])
+    opening, *changes, closing = (read_values(line.text, count) for line in table)
+    is_gain = [
+        _normalize(line.text).startswith("change in investment value") for line in table[1:-1]
+    ]
+    starts = [period[0], period[1].replace(month=1, day=1)][:count]
+    periods = [
+        ParsedPerformance(
+            start=start,
+            end=period[1],
+            opening_cents=opening[index],
+            # Additions, subtractions and transfers between accounts.
+            added_cents=sum(
+                values[index] for values, gain in zip(changes, is_gain, strict=True) if not gain
+            ),
+            gain_cents=sum(
+                values[index] for values, gain in zip(changes, is_gain, strict=True) if gain
+            ),
+            closing_cents=closing[index],
+        )
+        for index, start in enumerate(starts)
+    ]
+    if not all(is_balanced(item) for item in periods):
+        warnings.append(UNBALANCED)
+        return []
+    return list(dict.fromkeys(periods))  # in January, both columns are the same
 
 
 def _read_holdings(lines: list[Line], warnings: list[str]) -> list[ParsedHolding]:

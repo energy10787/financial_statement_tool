@@ -20,6 +20,15 @@ Accounts Included in This Report
 FIDELITY_BROKERAGE = """\f
                                    November 1, 2026 - November 30, 2026
                                    Account # X11-111111
+Account Summary
+                                     This Period      Year-to-Date
+Beginning Account Value              $100.00          $50.00
+Additions                            30.00            70.00
+  Deposits                           30.00            70.00
+Subtractions                         -                -8.00
+Transfers Between Fidelity Accounts  -                10.00
+Change in Investment Value *         {gain}           -5.00          Stocks $77 66%
+Ending Account Value                 $117.00          $117.00
 Holdings
 Core Account
 Description               Beginning Market Value   Quantity   Price Per Unit   Ending Market Value   Total Cost Basis   Unrealized Gain/Loss
@@ -84,6 +93,12 @@ VANGUARD = """
 November 30, 2026, monthly transaction statement
 Brokerage assets are held by Vanguard Brokerage Services
 Account overview                                     $118.50
+Activity summary for statement period
+Value on October 31, 2026                            $1.00
+Deposits and withdrawals*                            100.00         November short-term    -
+Change in value**                                    -1.50
+Dividends, interest, and capital gains               19.00
+Value on November 30, 2026                           $118.50
 Balances and holdings for Vanguard Brokerage Account-XXXX3333
 Sweep program
 Name                         Quantity    Price     Balance on 10/31    Balance on 11/30
@@ -114,8 +129,8 @@ def read(text):
     return find_parser(document).parse(document)
 
 
-def brokerage_page(core="-$28.00", holdings="$117.00"):
-    return FIDELITY_BROKERAGE.format(core=core, holdings=holdings)
+def brokerage_page(core="-$28.00", holdings="$117.00", gain="-13.00"):
+    return FIDELITY_BROKERAGE.format(core=core, holdings=holdings, gain=gain)
 
 
 def rows(statement):
@@ -219,6 +234,46 @@ def test_vanguard_holdings_and_trades():
     assert traded(statement) == [
         ("11-03", "Buy", "ACMEX", 1, -10000), ("11-20", "Reinvest", "ACMEX", 0.12, -1200),
     ]
+
+
+def gains(statement):
+    return [
+        (str(p.start), str(p.end), p.opening_cents, p.added_cents, p.gain_cents, p.closing_cents)
+        for p in statement.performance
+    ]
+
+
+def test_fidelity_gain_for_the_month_and_the_year():
+    [brokerage] = read(FIDELITY_COVER + brokerage_page())
+    assert gains(brokerage) == [
+        ("2026-11-01", "2026-11-30", 10000, 3000, -1300, 11700),
+        ("2026-01-01", "2026-11-30", 5000, 7200, -500, 11700),
+    ]
+
+
+def test_fidelity_summary_that_does_not_add_up_is_flagged():
+    [brokerage] = read(FIDELITY_COVER + brokerage_page(gain="-14.00"))
+    assert brokerage.performance == []
+    assert "does not add up" in brokerage.warnings[0]
+
+
+def test_fidelity_year_end_gain():
+    [statement] = read("""
+2025 YEAR-END INVESTMENT REPORT
+January 1, 2025 - December 31, 2025
+Account # X11-111111
+Brokerage services provided by Fidelity Brokerage Services LLC
+Beginning Account Value as of Jan 1, 2025     $50.00
+Additions                                     20.00      66% Stocks
+Change in Investment Value *                  5.00
+Ending Account Value as of Dec 31, 2025       $75.00
+""")
+    assert gains(statement) == [("2025-01-01", "2025-12-31", 5000, 2000, 500, 7500)]
+
+
+def test_vanguard_gain():
+    [statement] = read(VANGUARD.format(closing="$8.00"))
+    assert gains(statement) == [("2026-11-01", "2026-11-30", 100, 10000, 1750, 11850)]
 
 
 def test_sideways_text_in_the_margin_is_ignored():

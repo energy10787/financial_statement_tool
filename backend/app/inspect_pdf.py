@@ -34,6 +34,8 @@ def print_statement(statement: ParsedStatement) -> None:
         print(f"Holding {item.quantity:>12,.3f}  {item.value_cents / 100:>12,.2f}  {item.name}")
     for item in statement.trades:
         print(f"{item.date}  {item.amount_cents / 100:>12,.2f}  {item.action} {item.name}")
+    for item in statement.performance:
+        print(f"Gain {item.start} to {item.end}: {item.gain_cents / 100:,.2f}")
     print(f"Difference from the balances, in cents: {statement.balance_difference_cents}")
     for message in statement.warnings + statement.notes:
         print(message)

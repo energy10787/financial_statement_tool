@@ -94,6 +94,23 @@ class Trade(SQLModel, table=True):
     amount_cents: int  # the cash side, so negative for a purchase
 
 
+class Performance(SQLModel, table=True):
+    """How an account's value changed over a month, or since the start of the year.
+
+    The closing value is the opening value plus what was added and gained.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    statement_id: int = Field(foreign_key="statement.id", index=True)
+    account_id: int = Field(foreign_key="account.id", index=True)
+    start: date
+    end: date
+    opening_cents: int
+    added_cents: int  # deposits minus withdrawals, so not a gain
+    gain_cents: int  # change in prices, plus dividends and interest, minus fees on trades
+    closing_cents: int
+
+
 class StatementRead(SQLModel):
     """A statement as the API returns it, with every account it covers."""
 

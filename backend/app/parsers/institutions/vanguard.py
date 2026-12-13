@@ -2,11 +2,12 @@
 
 import re
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 
 from app.models import AccountType, AssetKind
 from app.parsers.base import (
     ParsedHolding,
+    ParsedPerformance,
     ParsedStatement,
     ParsedTrade,
     ParsedTransaction,
@@ -15,7 +16,7 @@ from app.parsers.base import (
     StatementParser,
     to_cents,
 )
-from app.parsers.investments import to_number, without_reinvested
+from app.parsers.investments import UNBALANCED, is_balanced, read_values, to_number, without_reinvested
 from app.parsers.text import Line, find_amounts, leading_date, read_date, trailing_amounts
 from app.services.categorize import TRANSFER
 
@@ -39,6 +40,7 @@ _HOLDING_KINDS = {
     "bonds": AssetKind.OTHER,
 }
 _ACTIONS = {"reinvestment": "Reinvest"}
+_VALUE_ON = re.compile(r"Value on ([A-Z][a-z]+ \d{1,2}, \d{4})")
 _INCOME = re.compile(r"dividend|interest|capital gain", re.IGNORECASE)
 _FUNDS = re.compile(r"\bfunds\b|withdrawal|deposit|transfer|contribution|distribution", re.IGNORECASE)
 
@@ -102,6 +104,7 @@ class VanguardParser(StatementParser):
             for row in rows
             if row.quantity is not None
         )
+        statement.performance.extend(_read_performance(document.lines, statement.warnings))
         change = _sweep_change(document.lines)
         if change is None:
             statement.warnings.append("The settlement fund's balances were not found.")
@@ -148,6 +151,38 @@ def _read_completed(lines: list[Line], end: date) -> list[_Row]:
             if columns["name"] - 2 <= x0 < columns["name"] + 4 and line.words[-1].x1 < columns["account"]:
                 rows[-1].name += f" {line.text}"
     return rows
+
+
+def _read_performance(lines: list[Line], warnings: list[str]) -> list[ParsedPerformance]:
+    """Read the activity summary, from the value on one date to the value on another."""
+    opening: tuple[date, int] | None = None
+    added_cents = 0
+    gain_cents = 0
+    for line in lines:
+        text = line.text
+        [cents] = read_values(text, 1)
+        if match := _VALUE_ON.match(text):
+            day = read_date(match[1]).resolve(date.max)
+            if opening is None:
+                opening = (day, cents)
+                continue
+            period = ParsedPerformance(
+                start=opening[0] + timedelta(days=1),
+                end=day,
+                opening_cents=opening[1],
+                added_cents=added_cents,
+                gain_cents=gain_cents,
+                closing_cents=cents,
+            )
+            if is_balanced(period):
+                return [period]
+            warnings.append(UNBALANCED)
+            return []
+        if opening and text.startswith("Deposits and withdrawals"):
+            added_cents += cents
+        elif opening and text.startswith(("Change in value", "Dividends, interest")):
+            gain_cents += cents
+    return []
 
 
 def _read_holdings(lines: list[Line], warnings: list[str]) -> list[ParsedHolding]:

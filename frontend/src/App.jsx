@@ -1,20 +1,39 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getAccounts, getCategories, getDashboard, getStatements } from './api.js'
-import CategoryBars from './components/CategoryBars.jsx'
 import Filters from './components/Filters.jsx'
 import Investments from './components/Investments.jsx'
+import Overview from './components/Overview.jsx'
+import PageHeader from './components/PageHeader.jsx'
+import Sidebar from './components/Sidebar.jsx'
 import Statements from './components/Statements.jsx'
-import StatTiles from './components/StatTiles.jsx'
 import Transactions from './components/Transactions.jsx'
-import TrendChart from './components/TrendChart.jsx'
-import { formatMonth } from './format.js'
 
-const NO_TOTALS = { income_cents: 0, spending_cents: 0 }
+const PAGES = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'transactions', label: 'Transactions' },
+  { id: 'investments', label: 'Investments' },
+  { id: 'statements', label: 'Statements' },
+]
+
+// The page is in the address, so that reloading and the Back button keep working.
+function usePage() {
+  const read = () => PAGES.find(({ id }) => `#${id}` === window.location.hash) ?? PAGES[0]
+  const [page, setPage] = useState(read)
+  useEffect(() => {
+    const update = () => {
+      setPage(read())
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  return page
+}
 
 export default function App() {
-  const [page, setPage] = useState('Budget')
+  const page = usePage()
   const [filters, setFilters] = useState({ month: '', accountId: '' })
-  const [category, setCategory] = useState('') // shows only its transactions
+  const [category, setCategory] = useState('')
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [refreshCount, setRefreshCount] = useState(0)
@@ -40,89 +59,82 @@ export default function App() {
     }
   }, [filters, refreshCount])
 
-  const dashboard = data?.dashboard
-  const monthSuffix = dashboard?.month ? `, ${formatMonth(dashboard.month)}` : ''
-  // The chosen category can be missing after the month changes or its last transaction moves.
-  const shownCategory = dashboard?.categories.some((item) => item.category === category)
-    ? category
-    : ''
-  const transactions = dashboard?.transactions.filter(
-    (item) => !shownCategory || (item.category === shownCategory && item.amount_cents < 0),
-  )
+  function showCategory(name) {
+    setCategory(name)
+    window.location.hash = 'transactions'
+  }
+
   const accountsById = new Map(data?.accounts.map((account) => [account.id, account]))
+  const reviewCount = data?.statements.filter(({ status }) => status !== 'parsed').length ?? 0
+  const isEmpty = data?.statements.length === 0
+  const usesFilters = page.id === 'overview' || page.id === 'transactions'
 
   return (
-    <main>
-      <h1>Budget dashboard</h1>
-      <nav className="pages">
-        {['Budget', 'Investments'].map((name) => (
-          <button
-            key={name}
-            aria-current={page === name ? 'page' : undefined}
-            onClick={() => setPage(name)}
-          >
-            {name}
-          </button>
-        ))}
-      </nav>
-      {error && (
-        <p className="error" role="alert">
-          {error} <button onClick={refresh}>Try again</button>
-        </p>
-      )}
-      {data && (
-        <>
-          {page === 'Investments' && (
-            <Investments accountsById={accountsById} refreshCount={refreshCount} />
-          )}
-          {page === 'Budget' && (
-            <>
-              {data.accounts.length > 0 && (
-                <Filters
-                  filters={filters}
-                  onChange={setFilters}
-                  accounts={data.accounts}
-                  dashboard={dashboard}
-                />
-              )}
-              <StatTiles totals={dashboard.totals ?? NO_TOTALS} />
-              <div className="charts">
-                <section className="card">
-                  <h2>Income and spending by month</h2>
-                  <TrendChart trend={dashboard.trend} />
-                </section>
-                <section className="card">
-                  <h2>Spending by category{monthSuffix}</h2>
-                  <CategoryBars
-                    categories={dashboard.categories}
-                    selected={shownCategory}
-                    onSelect={setCategory}
-                  />
-                </section>
-              </div>
-            </>
-          )}
+    <div className="app">
+      <Sidebar
+        current={page.id}
+        pages={PAGES.map((item) =>
+          item.id === 'statements' ? { ...item, badge: reviewCount } : item,
+        )}
+      />
+      <main>
+        {/* Investments has its own filter, so it also has its own header. */}
+        {(page.id !== 'investments' || isEmpty) && (
+          <PageHeader title={page.label}>
+            {usesFilters && data?.accounts.length > 0 && (
+              <Filters
+                filters={filters}
+                onChange={setFilters}
+                accounts={data.accounts}
+                dashboard={data.dashboard}
+              />
+            )}
+          </PageHeader>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error} <button onClick={refresh}>Try again</button>
+          </p>
+        )}
+        {data && isEmpty && page.id !== 'statements' && (
+          <section className="card empty">
+            <h2>Add your first statement</h2>
+            <p className="muted">
+              Upload PDF statements from your bank, credit card or brokerage to see your money here.
+            </p>
+            <a className="button primary" href="#statements">
+              Add statements
+            </a>
+          </section>
+        )}
+        {data && !isEmpty && page.id === 'overview' && (
+          <Overview
+            dashboard={data.dashboard}
+            reviewCount={reviewCount}
+            onShowCategory={showCategory}
+          />
+        )}
+        {data && !isEmpty && page.id === 'transactions' && (
+          <Transactions
+            transactions={data.dashboard.transactions}
+            categories={data.categories}
+            accountsById={accountsById}
+            category={category}
+            onCategoryChange={setCategory}
+            onChanged={refresh}
+          />
+        )}
+        {data && !isEmpty && page.id === 'investments' && (
+          <Investments accountsById={accountsById} refreshCount={refreshCount} />
+        )}
+        {data && page.id === 'statements' && (
           <Statements
             statements={data.statements}
             accountsById={accountsById}
             onChanged={refresh}
           />
-          {page === 'Budget' && (
-            <section className="card">
-              <h2>
-                {shownCategory && `${shownCategory} `}Transactions{monthSuffix}
-                {shownCategory && <button onClick={() => setCategory('')}>Show all</button>}
-              </h2>
-              <Transactions
-                transactions={transactions}
-                categories={data.categories}
-                accountsById={accountsById}
-                onChanged={refresh}
-              />
-            </section>
-          )}
-        </>
-      )}
-    </main>
+        )}
+      </main>
+    </div>
   )
 }

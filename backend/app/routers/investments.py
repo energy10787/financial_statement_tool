@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlmodel import func, select
 
 from app.deps import SessionDep
-from app.models import Holding, Trade
+from app.models import Holding, Performance, Trade
 
 router = APIRouter(prefix="/api", tags=["investments"])
 
@@ -25,6 +25,23 @@ class BalancePoint(BaseModel):
     older_account_ids: list[int]  # the accounts whose last known balance was used
 
 
+class AccountGain(BaseModel):
+    account_id: int
+    start: date
+    end: date
+    opening_cents: int
+    added_cents: int
+    gain_cents: int
+    closing_cents: int
+
+
+class GainPeriod(BaseModel):
+    month: str  # YYYY-MM
+    in_month: list[AccountGain]
+    # Uses an account's last known figures in the same year, so check where each one ends.
+    year_to_date: list[AccountGain]
+
+
 class Investments(BaseModel):
     accounts: list[AccountValue]  # every account with holdings, whatever the filter
     value_cents: int
@@ -33,7 +50,9 @@ class Investments(BaseModel):
     gain_cents: int
     holdings: list[Holding]
     trades: list[Trade]
-    history: list[BalancePoint]  # every account, whatever the filter
+    # Every account, whatever the filter.
+    history: list[BalancePoint]
+    gains: list[GainPeriod]  # newest first
 
 
 @router.get("/investments")
@@ -67,7 +86,58 @@ def get_investments(session: SessionDep, account_id: int | None = None) -> Inves
         holdings=sorted(holdings, key=lambda item: item.value_cents, reverse=True),
         trades=list(session.exec(trades)),
         history=_balance_history(session),
+        gains=_gains(session),
     )
+
+
+def _gains(session: SessionDep) -> list[GainPeriod]:
+    monthly: dict[int, dict[str, AccountGain]] = {}
+    yearly: dict[int, dict[str, AccountGain]] = {}
+    for item in session.exec(select(Performance).order_by(Performance.end, Performance.statement_id)):
+        gain = AccountGain(**item.model_dump(exclude={"id", "statement_id"}))
+        key = f"{item.end:%Y-%m}"
+        if (item.start.year, item.start.month) == (item.end.year, item.end.month):
+            monthly.setdefault(item.account_id, {})[key] = gain
+        if (item.start.month, item.start.day) == (1, 1) and item.start.year == item.end.year:
+            yearly.setdefault(item.account_id, {})[key] = gain
+    for account_id, months in monthly.items():
+        for key, gain in _added_up(months).items():
+            yearly.setdefault(account_id, {}).setdefault(key, gain)
+
+    available = sorted({key for items in (monthly, yearly) for gains in items.values() for key in gains})
+    return [
+        GainPeriod(
+            month=month,
+            in_month=[gains[month] for _, gains in sorted(monthly.items()) if month in gains],
+            year_to_date=[
+                gains[max(keys)]
+                for _, gains in sorted(yearly.items())
+                if (keys := [key for key in gains if f"{month[:4]}-01" <= key <= month])
+            ],
+        )
+        for month in reversed(available)
+    ]
+
+
+def _added_up(months: dict[str, AccountGain]) -> dict[str, AccountGain]:
+    """Work out the year to date from monthly figures, as far as no month is missing."""
+    totals: dict[str, AccountGain] = {}
+    for key in sorted(months):
+        year, month = key.split("-")
+        item = months[key]
+        if month == "01":
+            totals[key] = item
+        elif before := totals.get(f"{year}-{int(month) - 1:02}"):
+            totals[key] = AccountGain(
+                account_id=item.account_id,
+                start=before.start,
+                end=item.end,
+                opening_cents=before.opening_cents,
+                added_cents=before.added_cents + item.added_cents,
+                gain_cents=before.gain_cents + item.gain_cents,
+                closing_cents=item.closing_cents,
+            )
+    return totals
 
 
 def _balance_history(session: SessionDep) -> list[BalancePoint]:
