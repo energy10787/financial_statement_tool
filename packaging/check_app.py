@@ -3,6 +3,7 @@
     cd backend && uv run python ../packaging/check_app.py "../dist/Budget Dashboard.exe"
 """
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,9 @@ def check(app: str, *options: str) -> None:
             wait_until_ready(process, Path(data_dir))
             page = httpx.get(URL)
             assert page.status_code == 200 and "<div id=\"root\">" in page.text, page.text
+            for path in re.findall(r'(?:src|href)="(/[^"]+)"', page.text):
+                kind = httpx.get(f"{URL}{path}").headers["content-type"]
+                assert kind.startswith(("text/javascript", "text/css")), f"{path}: {kind}"
             pdf = checking_pdf(2026, 11, 10_000, [(3, "CITY ELECTRIC", -5_000)])
             response = httpx.post(f"{URL}/api/statements", files={"file": ("demo.pdf", pdf)})
             assert response.json()["status"] == "parsed", response.text

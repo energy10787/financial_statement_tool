@@ -1,3 +1,4 @@
+import mimetypes
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -28,5 +29,9 @@ def create_app(data_dir: Path = DEFAULT_DATA_DIR, web_dir: Path | None = None) -
     app.include_router(investments.router)
     app.include_router(theme.router)
     if web_dir:
+        # Windows looks file types up in its registry, where other programs can change them.
+        # Browsers refuse to run scripts of the wrong type, which leaves an empty window.
+        mimetypes.add_type("text/javascript", ".js")
+        mimetypes.add_type("text/css", ".css")
         app.mount("/", StaticFiles(directory=web_dir, html=True))
     return app
